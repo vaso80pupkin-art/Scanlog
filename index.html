@@ -86,6 +86,7 @@
         .btn-primary:hover { background: var(--accent-hover); transform: translateY(-2px); box-shadow: 0 6px 20px var(--glow); }
         .btn-danger { color: var(--danger); border-color: var(--danger); }
         .btn-danger:hover { background: var(--danger); color: #fff; box-shadow: 0 0 10px rgba(239, 68, 68, 0.4); }
+        .learning-status { font-size: 11px; color: var(--text-muted); white-space: nowrap; padding: 0 4px; align-self: center; }
         .canvas-container { flex-grow: 1; position: relative; display: flex; justify-content: center; align-items: center; overflow: hidden; padding: 20px; background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 20px 20px; }
         .theme-brand .canvas-container { background-color: var(--bg-dark); background-image: var(--brand-logo-bg), radial-gradient(var(--border) 1px, transparent 1px); background-size: 60% auto, 20px 20px; background-position: center center, top left; background-repeat: no-repeat, repeat; }
         .floating-tools-wrapper { position: absolute; top: 20px; left: 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; z-index: 30; }
@@ -191,6 +192,8 @@
             .btn-action i { font-size: 18px; margin: 0; }
             .btn-action.btn-primary { width: auto; padding: 0 16px; }
             .btn-action.btn-primary span { display: block; }
+            .btn-action.learning-action { width: auto; padding: 0 10px; }
+            .btn-action.learning-action span { display: block; }
             .floating-tools-wrapper { top: 10px; left: 10px; }
             .floating-tools { padding: 5px; gap: 5px; }
             .floating-tools .tool-btn { width: 38px; height: 38px; font-size: 9px; }
@@ -380,6 +383,10 @@
                     <button class="btn-action" id="btnUndo" onclick="undo()" title="Шаг назад (Ctrl+Z)" disabled><i class="fas fa-arrow-left"></i></button>
                     <button class="btn-action" id="btnRedo" onclick="redo()" title="Шаг вперёд (Ctrl+Y)" disabled><i class="fas fa-arrow-right"></i></button>
                     <button class="btn-action" id="btnAutoDetect" onclick="autoDetectPanels()" title="Распознать панели и размеры по PDF"><i class="fas fa-magic" style="color:var(--accent)"></i> <span>Распознать</span></button>
+                    <button class="btn-action learning-action" onclick="document.getElementById('learningFileInput').click()" title="Загрузить scanlog-learning.json" aria-label="Загрузить файл обучения"><i class="fas fa-folder-open"></i> <span>Загрузить обучение</span></button>
+                    <button class="btn-action learning-action" id="btnDownloadLearning" onclick="downloadLearningFile()" title="Скачать scanlog-learning.json" aria-label="Скачать файл обучения"><i class="fas fa-download"></i> <span>Скачать обучение</span></button>
+                    <span class="learning-status" id="learningFileStatus" aria-live="polite">Обучение: файл не загружен</span>
+                    <input type="file" id="learningFileInput" accept=".json,application/json" style="display:none" onchange="loadLearningFile(event)">
                     <button class="btn-action" onclick="exportJSON()" title="Экспорт проекта (JSON)"><i class="fas fa-download" style="color:var(--success)"></i> <span>JSON</span></button>
                     <button class="btn-action btn-primary" onclick="document.getElementById('fileInput').click()">
                         <i class="fas fa-file-import"></i> <span>Загрузить файл</span>
@@ -713,6 +720,12 @@
     let pages = [];
     let currentPageIndex = 0;
     let recognitionInProgress = false;
+    const LEARNING_FILE_NAME = 'scanlog-learning.json';
+    const LEARNING_FILE_FORMAT = 'scanlog-learning';
+    const LEARNING_FILE_VERSION = 1;
+    const LEARNING_FILE_MAX_BYTES = 10 * 1024 * 1024;
+    let learningData = { format: LEARNING_FILE_FORMAT, version: LEARNING_FILE_VERSION, updatedAt: null, examples: [] };
+    let learningFileLoaded = false;
 
     let currentPrices = {
         panel: 50000, louver: 9000, connectProfile: 3500, finishProfile: 3000,
@@ -927,6 +940,65 @@
         a.href = url; a.download = filename;
         document.body.appendChild(a); a.click(); document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+    function setLearningFileStatus(message, isError) {
+        const status = document.getElementById('learningFileStatus');
+        if (!status) return;
+        status.textContent = message;
+        status.style.color = isError ? 'var(--danger)' : 'var(--text-muted)';
+    }
+    function validateLearningData(data) {
+        if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('В файле должен быть JSON-объект.');
+        if (data.format !== LEARNING_FILE_FORMAT) throw new Error('Это не файл обучения Scanlog.');
+        if (data.version !== LEARNING_FILE_VERSION) throw new Error('Версия файла обучения не поддерживается.');
+        if (!Array.isArray(data.examples)) throw new Error('В файле нет списка examples.');
+        if (data.examples.length > 10000) throw new Error('В файле слишком много примеров.');
+        if (data.examples.some(item => !item || typeof item !== 'object' || Array.isArray(item))) throw new Error('Каждый пример должен быть JSON-объектом.');
+        return {
+            format: LEARNING_FILE_FORMAT,
+            version: LEARNING_FILE_VERSION,
+            updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
+            examples: data.examples
+        };
+    }
+    async function loadLearningFile(event) {
+        const input = event && event.target;
+        const file = input && input.files && input.files[0];
+        if (!file) return;
+        try {
+            if (file.size > LEARNING_FILE_MAX_BYTES) throw new Error('Файл больше 10 МБ.');
+            const parsed = JSON.parse(await file.text());
+            const nextData = validateLearningData(parsed);
+            if (learningFileLoaded && !confirm('Заменить уже загруженные примеры обучения содержимым выбранного файла?')) return;
+            learningData = nextData;
+            learningFileLoaded = true;
+            setLearningFileStatus(`Файл загружен · примеров: ${learningData.examples.length}`);
+            alert(`Файл обучения загружен. Примеров: ${learningData.examples.length}.`);
+        } catch (err) {
+            console.error('loadLearningFile:', err);
+            const message = err && err.message ? err.message : 'Не удалось прочитать файл.';
+            setLearningFileStatus('Ошибка загрузки файла обучения', true);
+            alert('Не удалось загрузить файл обучения: ' + message);
+        } finally {
+            input.value = '';
+        }
+    }
+    function downloadLearningFile() {
+        try {
+            learningData = {
+                format: LEARNING_FILE_FORMAT,
+                version: LEARNING_FILE_VERSION,
+                updatedAt: new Date().toISOString(),
+                examples: learningData.examples
+            };
+            downloadTextFile(JSON.stringify(learningData, null, 2) + '\n', LEARNING_FILE_NAME, 'application/json;charset=utf-8');
+            learningFileLoaded = true;
+            setLearningFileStatus(`Файл скачан · примеров: ${learningData.examples.length}`);
+        } catch (err) {
+            console.error('downloadLearningFile:', err);
+            setLearningFileStatus('Ошибка скачивания файла обучения', true);
+            alert('Не удалось скачать файл обучения.');
+        }
     }
 
     /* ============ ПРОЕКТЫ ============ */
