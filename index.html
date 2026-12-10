@@ -712,6 +712,7 @@
     let pendingTexts = [];
     let pages = [];
     let currentPageIndex = 0;
+    let recognitionInProgress = false;
 
     let currentPrices = {
         panel: 50000, louver: 9000, connectProfile: 3500, finishProfile: 3000,
@@ -1405,8 +1406,8 @@
         document.getElementById('pgCur').innerText = currentPageIndex + 1;
         document.getElementById('pgTotal').innerText = n;
         prev.style.display = 'flex'; next.style.display = 'flex';
-        prev.disabled = currentPageIndex <= 0;
-        next.disabled = currentPageIndex >= n - 1;
+        prev.disabled = currentPageIndex <= 0 || recognitionInProgress;
+        next.disabled = currentPageIndex >= n - 1 || recognitionInProgress;
         if (strip) {
             if (n > 1) {
                 strip.style.display = 'flex';
@@ -1430,6 +1431,7 @@
     }
     async function showPage(index) {
         if (!pages.length) { resetCanvasView(); updatePagerUI(); return; }
+        if (recognitionInProgress && index !== currentPageIndex) return;
         currentPageIndex = Math.max(0, Math.min(pages.length - 1, index));
         resetPageInteraction();
         const p = pages[currentPageIndex];
@@ -1876,7 +1878,7 @@
             const idx = zones.findIndex(z => z.id === editingZoneId);
             if (idx !== -1) zones[idx] = { ...pendingZone };
         } else {
-            zones.push({ ...pendingZone, qty: 1, pg: currentPageIndex });
+            zones.push({ ...pendingZone, qty: 1, pg: Number.isInteger(parseInt(pendingZone.pg)) ? parseInt(pendingZone.pg) : currentPageIndex });
         }
         renderList();
         calculate();
@@ -2548,6 +2550,31 @@
                 }
                 const bw = x2 - x1 + 1, bh = y2 - y1 + 1, fr = cnt / (gw * gh);
                 if (!edge && fr > 0.004 && fr < 0.8 && cnt / (bw * bh) > 0.6) {
+                    const xa = Math.max(0, x1 - r - 2), xb = Math.min(gw - 1, x2 + r + 2);
+                    const ya = Math.max(0, y1 - r - 2), yb = Math.min(gh - 1, y2 + r + 2);
+                    const horizontalCoverage = (y0, y1b) => {
+                        let hit = 0, total = 0;
+                        const step = Math.max(1, Math.floor((xb - xa + 1) / 120));
+                        for (let x = xa; x <= xb; x += step) {
+                            total++;
+                            for (let y = Math.max(0, y0); y <= Math.min(gh - 1, y1b); y++) if (m[y * gw + x]) { hit++; break; }
+                        }
+                        return hit / Math.max(1, total);
+                    };
+                    const verticalCoverage = (x0, x1b) => {
+                        let hit = 0, total = 0;
+                        const step = Math.max(1, Math.floor((yb - ya + 1) / 120));
+                        for (let y = ya; y <= yb; y += step) {
+                            total++;
+                            for (let x = Math.max(0, x0); x <= Math.min(gw - 1, x1b); x++) if (m[y * gw + x]) { hit++; break; }
+                        }
+                        return hit / Math.max(1, total);
+                    };
+                    const sides = [
+                        horizontalCoverage(y1 - r - 2, y1 + 1), horizontalCoverage(y2 - 1, y2 + r + 2),
+                        verticalCoverage(x1 - r - 2, x1 + 1), verticalCoverage(x2 - 1, x2 + r + 2)
+                    ];
+                    if (Math.min(...sides) < 0.2 || sides.reduce((a, b) => a + b, 0) / sides.length < 0.42) continue;
                     const X = Math.max(0, (x1 - r) * g), Y = Math.max(0, (y1 - r) * g);
                     res.push({ x: X, y: Y, w: Math.min(W - X, (bw + 2 * r) * g), h: Math.min(H - Y, (bh + 2 * r) * g), fill: cnt / (bw * bh) });
                 }
@@ -2613,6 +2640,10 @@
     }
     async function autoDetectPanels() {
         if (!img.src || !img.width) { alert("Сначала загрузите PDF-развёртку."); return; }
+        if (recognitionInProgress) return;
+        const detectionPageIndex = currentPageIndex;
+        recognitionInProgress = true;
+        updatePagerUI();
         const btn = document.getElementById('btnAutoDetect');
         const originalText = btn.innerHTML;
         btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Анализ...</span>';
@@ -2625,7 +2656,7 @@
             const rects = detectPanelRects(c.getImageData(0, 0, W, H), W, H);
             // Повторное распознавание обновляет прежние авто-зоны этой страницы, а не добавляет дубли.
             // Ручные зоны (нарисованные инструментами) не трогаем.
-            const pageZones = zones.filter(isZoneOnCurrentPage);
+            const pageZones = zones.filter(z => zonePageIndex(z) === detectionPageIndex);
             const manualZones = pageZones.filter(z => !z.auto);
             const prevAuto = pageZones.filter(z => z.auto);
             if (!rects.length) {
@@ -2694,7 +2725,7 @@
                     realWidth: scale ? snapToText(r.w * scale) : Math.round((r.w / img.width) * wallW0),
                     realHeight: scale ? snapToText(r.h * scale) : Math.round((r.h / img.height) * wallH0),
                     isPoly: false, qty: 1,
-                    pg: currentPageIndex, auto: 1,
+                    pg: detectionPageIndex, auto: 1,
                     panelArt: panelArt, louverArt: null
                 });
             });
@@ -2713,7 +2744,7 @@
             if (st.ral) info.push(st.ral);
             if (st.title) info.push('Стена: ' + st.title);
             if (scale) {
-                const all = zones.filter(z => z.type !== 'louver' && isZoneOnCurrentPage(z));
+                const all = zones.filter(z => z.type !== 'louver' && zonePageIndex(z) === detectionPageIndex);
                 if (all.length) {
                     const minX = Math.min(...all.map(z => z.x)), maxX = Math.max(...all.map(z => z.x + z.w));
                     const hh = Math.max(...all.map(z => parseFloat(z.realHeight) || 0));
@@ -2727,7 +2758,7 @@
             if (matched.length) parts.push(`обновлено: ${matched.length}`);
             if (added.length) parts.push(`добавлено: ${added.length}`);
             if (stale.length) parts.push(`убрано: ${stale.length}`);
-            alert(parts.join(', ') + (pages.length > 1 ? ` (страница ${currentPageIndex + 1})` : '') + `. Размеры: ${how}.\n` +
+            alert(parts.join(', ') + (pages.length > 1 ? ` (страница ${detectionPageIndex + 1})` : '') + `. Размеры: ${how}.\n` +
                 (matched.length ? 'Ваши правки размеров и количества сохранены.\n' : '') +
                 (manualZones.length ? `Ручные зоны не затронуты: ${manualZones.length}.\n` : '') +
                 (info.length ? info.join('\n') + '\n' : '') +
@@ -2737,6 +2768,8 @@
             console.error("Ошибка распознавания:", err);
             alert("Произошла ошибка при анализе чертежа.");
         } finally {
+            recognitionInProgress = false;
+            updatePagerUI();
             btn.innerHTML = originalText;
             btn.disabled = false;
         }
