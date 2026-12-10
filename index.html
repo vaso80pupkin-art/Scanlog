@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
@@ -133,6 +133,27 @@
         .pdf-page-card.selected { border-color: var(--accent); box-shadow: 0 0 10px var(--glow); background: var(--glow); }
         .pdf-page-card img { width: 100%; height: auto; max-height: 180px; object-fit: contain; background: #fff; border-radius: 4px; }
         .pdf-page-card label { display: flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer; }
+        /* ===== Постраничный просмотр PDF ===== */
+        .page-counter { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 26; display: none; align-items: center; gap: 6px; padding: 7px 16px; border-radius: 999px; background: rgba(15, 20, 18, 0.85); border: 1px solid var(--border); color: var(--text-main); font-size: 13px; font-weight: 600; letter-spacing: 0.3px; box-shadow: 0 4px 15px var(--shadow); backdrop-filter: blur(10px); white-space: nowrap; }
+        .page-counter b { color: var(--accent); font-size: 15px; }
+        .page-counter .page-total { color: var(--text-muted); font-weight: 500; }
+        .theme-light .page-counter, .theme-brand .page-counter { background: rgba(255, 255, 255, 0.95); }
+        .page-arrow { position: absolute; top: calc(50% + 30px); transform: translateY(-50%); z-index: 19; width: 46px; height: 64px; display: none; align-items: center; justify-content: center; font-size: 20px; color: var(--text-main); background: rgba(15, 20, 18, 0.8); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; box-shadow: 0 4px 15px var(--shadow); backdrop-filter: blur(10px); }
+        .page-arrow.left { left: 14px; } .page-arrow.right { right: 14px; }
+        .page-arrow:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 15px var(--glow); }
+        .page-arrow:disabled { opacity: 0.25; cursor: default; }
+        .theme-light .page-arrow, .theme-brand .page-arrow { background: rgba(255, 255, 255, 0.95); }
+        .page-strip { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 24; display: none; gap: 8px; padding: 8px 10px; max-width: calc(100% - 340px); overflow-x: auto; overflow-y: hidden; background: rgba(15, 20, 18, 0.8); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 4px 15px var(--shadow); backdrop-filter: blur(10px); scrollbar-width: thin; }
+        .theme-light .page-strip, .theme-brand .page-strip { background: rgba(255, 255, 255, 0.95); }
+        .page-thumb { position: relative; flex: 0 0 auto; width: 52px; height: 66px; border-radius: 6px; overflow: hidden; border: 2px solid transparent; background: #fff; cursor: pointer; opacity: 0.6; }
+        .page-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; background: #fff; pointer-events: none; }
+        .page-thumb span { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 10px; font-weight: 700; text-align: center; line-height: 14px; }
+        .page-thumb:hover { opacity: 1; }
+        .page-thumb.active { border-color: var(--accent); opacity: 1; box-shadow: 0 0 12px var(--glow); }
+        .page-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--glow); color: var(--accent); font-size: 10px; font-weight: 700; white-space: nowrap; }
+        .pages-summary { display: none; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); margin-bottom: 8px; flex-wrap: wrap; }
+        .pages-summary b { color: var(--accent); }
+
         .save-indicator { position: fixed; bottom: 20px; right: 20px; background: var(--accent); color: #fff; padding: 8px 16px; border-radius: 30px; font-size: 12px; font-weight: 700; opacity: 0; transition: opacity 0.3s; z-index: 200; pointer-events: none; box-shadow: 0 4px 15px var(--glow); }
         .save-indicator.show { opacity: 1; animation: pulse-glow 2s infinite; }
         .theme-switcher { margin-top: auto; padding: 15px 20px; border-top: 1px solid var(--border); background: var(--bg-dark); }
@@ -155,6 +176,12 @@
             .resizer-vertical, .resizer-horizontal { display: none; }
             .workspace { height: 100vh; }
             .canvas-container { min-height: 50vh; padding: 10px; }
+            .page-counter { top: 8px; padding: 5px 12px; font-size: 12px; }
+            .page-counter b { font-size: 14px; }
+            .page-arrow { top: 50%; width: 38px; height: 62px; font-size: 16px; }
+            .page-arrow.left { left: 6px; } .page-arrow.right { right: 6px; }
+            .page-strip { left: 8px; right: 8px; bottom: 62px; transform: none; max-width: none; padding: 6px 8px; }
+            .page-thumb { width: 44px; height: 56px; }
             .theme-brand .canvas-container { background-size: 90% auto, 20px 20px; }
             .top-bar { padding: 10px; flex-direction: row; align-items: center; gap: 10px; }
             .top-bar-actions { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding-bottom: 5px; -webkit-overflow-scrolling: touch; }
@@ -179,6 +206,7 @@
         }
         @media print {
             #projectsView, .sidebar, .top-bar, .zoom-controls, .save-indicator, .theme-switcher, .floating-tools-wrapper, .mobile-menu-btn { display: none !important; }
+            .page-counter, .page-arrow, .page-strip { display: none !important; }
             #editorView { display: block !important; height: auto; }
             .workspace, .invoice-panel { display: block; height: auto; border: none; box-shadow: none; background: #fff; color: #000; }
             .canvas-container { display: none; }
@@ -320,6 +348,7 @@
                         <span>Зон: <b id="statZones">0</b></span>
                         <span>Площадь: <b id="statArea">0</b> м²</span>
                         <span>Панелей: <b id="statPanels">0</b></span>
+                        <span title="Текущая страница из загруженных">Стр.: <b id="statPages">0/0</b></span>
                     </div>
                     <div class="zones-list" id="zonesList"></div>
                 </div>
@@ -341,7 +370,7 @@
             <div class="top-bar">
                 <button class="mobile-menu-btn" onclick="toggleSidebar()"><i class="fas fa-bars"></i></button>
                 <div class="info-text">
-                    <i class="fas fa-info-circle"></i> Загрузите PDF — панели распознаются автоматически, неточности правьте вручную.
+                    <i class="fas fa-info-circle"></i> Загрузите PDF — страницы листайте стрелками ← →. Неточности распознавания можно исправить вручную.
                 </div>
                 <div class="top-bar-actions">
                     <button class="btn-action" onclick="catOpen()" title="Каталог панелей"><i class="fas fa-palette" style="color:var(--accent)"></i> <span>Каталог</span></button>
@@ -378,6 +407,10 @@
                     <div class="zoom-text" id="zoomText">100%</div>
                     <button class="zoom-btn" onclick="resetView()" title="Вписать в экран" style="font-size:12px"><i class="fas fa-expand"></i></button>
                 </div>
+                <div class="page-counter" id="pageCounter">Страница <b id="pgCur">1</b> <span class="page-total">из <b id="pgTotal">1</b></span></div>
+                <button class="page-arrow left" id="pgPrev" onclick="prevPage()" title="Предыдущая страница (←)"><i class="fas fa-chevron-left"></i></button>
+                <button class="page-arrow right" id="pgNext" onclick="nextPage()" title="Следующая страница (→)"><i class="fas fa-chevron-right"></i></button>
+                <div class="page-strip" id="pageStrip"></div>
                 <div class="empty-state" id="emptyState">
                     <i class="fas fa-leaf" style="font-size: 50px; color: var(--accent); margin-bottom: 15px;"></i>
                     <h2 style="color:var(--text-main); font-size:18px;">Загрузите PDF-развёртку стены</h2>
@@ -392,6 +425,7 @@
                     <h3 style="margin-top: 15px; text-decoration: underline;">НАКЛАДНАЯ № <span id="printOrderNum">4967</span> от <span id="printOrderDate">—</span></h3>
                     <p style="text-align: left; margin-top: 10px;">Заказчик: <b id="printClient"></b><br>Адрес: <b id="printAddress"></b></p>
                 </div>
+                <div class="pages-summary" id="pagesSummary"></div>
                 <div class="table-responsive">
                     <table class="invoice-table">
                         <thead>
@@ -676,6 +710,8 @@
     let currentPdfDoc = null;
     let pdfTexts = [];
     let pendingTexts = [];
+    let pages = [];
+    let currentPageIndex = 0;
 
     let currentPrices = {
         panel: 50000, louver: 9000, connectProfile: 3500, finishProfile: 3000,
@@ -837,7 +873,9 @@
             realWidth: z.realWidth === '' ? '' : toNum(z.realWidth),
             realHeight: toNum(z.realHeight),
             qty: Math.max(1, Math.round(toNum(z.qty, 1))),
-            isPoly: isPoly
+            isPoly: isPoly,
+            pg: Math.max(0, Math.round(toNum(z.pg, 0))),
+            auto: z.auto ? 1 : 0
         };
         if (isPoly) zone.points = pts;
         // Артикулы (новое): сохраняем, если валидные
@@ -903,6 +941,14 @@
                 st._total = p.total || '0';
                 const image = await loadImageFromDB('image_' + p.id);
                 if (image) st.imageDataUrl = image;
+                const pageImages = [];
+                if (Array.isArray(st.pages)) {
+                    for (let i = 0; i < st.pages.length; i++) {
+                        const pgUrl = await loadImageFromDB(pageKey(p.id, i));
+                        if (pgUrl) pageImages.push(pgUrl);
+                    }
+                }
+                if (pageImages.length) st.pageImages = pageImages;
                 projects.push(st);
             }
             if (!projects.length) { alert('Нет проектов для резервной копии.'); return; }
@@ -962,9 +1008,31 @@
             document.getElementById('wasteLabel').innerText = '10%';
             lastWallH = 2800;
         }
-        const dataUrl = await loadImageFromDB('image_' + id);
-        if (dataUrl) await restoreImageFromDataUrl(dataUrl);
-        else resetCanvasView();
+        // Страницы: массив метаданных + картинки в IndexedDB (старые проекты — одна картинка)
+        pages = []; currentPageIndex = 0;
+        const storedPages = (s && Array.isArray(s.pages)) ? s.pages : [];
+        for (let i = 0; i < storedPages.length; i++) {
+            const dataUrl = await loadImageFromDB(pageKey(id, i));
+            if (!dataUrl) continue;
+            pages.push({
+                label: storedPages[i] && storedPages[i].label != null ? storedPages[i].label : (i + 1),
+                dataUrl: dataUrl,
+                w: toNum(storedPages[i] && storedPages[i].w),
+                h: toNum(storedPages[i] && storedPages[i].h),
+                texts: sanitizeTexts(storedPages[i] && storedPages[i].texts)
+            });
+        }
+        if (!pages.length) {
+            const legacyUrl = await loadImageFromDB('image_' + id);
+            if (legacyUrl) pages.push({ label: 1, dataUrl: legacyUrl, w: 0, h: 0, texts: sanitizeTexts(s && s.pdfTexts) });
+        }
+        for (const p of pages) p.thumb = await makePageThumb(p.dataUrl);
+        if (pages.length) {
+            currentPageIndex = Math.min(Math.max(0, parseInt(s && s.currentPage) || 0), pages.length - 1);
+            await showPage(currentPageIndex);
+        } else {
+            resetCanvasView();
+        }
         updatePrintHeader();
         calculate();
         renderList();
@@ -977,7 +1045,7 @@
         projects = projects.filter(p => p.id !== id);
         localStorage.setItem('forone_projects_list', JSON.stringify(projects));
         localStorage.removeItem('forone_proj_' + id);
-        await deleteImageFromDB('image_' + id);
+        await deleteAllPageImages(id);
         renderProjectsList();
     }
     function backToProjects() {
@@ -1033,7 +1101,9 @@
             rowCounter: rowCounter,
             currentPrices: currentPrices,
             lastWallH: lastWallH,
-            pdfTexts: pdfTexts
+            pdfTexts: pdfTexts,
+            pages: pages.map(p => ({ label: p.label, w: p.w, h: p.h, texts: p.texts })),
+            currentPage: currentPageIndex
         };
     }
     function scheduleSave() {
@@ -1069,7 +1139,8 @@
     }
     async function clearState() {
         if (!confirm('Полностью очистить проект?')) return;
-        await deleteImageFromDB('image_' + currentProjectId);
+        await deleteAllPageImages(currentProjectId);
+        pages = []; currentPageIndex = 0;
         zones = []; manualItems = []; rowCounter = 0;
         undoStack = []; redoStack = [];
         updateUndoRedoButtons();
@@ -1083,6 +1154,7 @@
         document.getElementById('wasteLabel').innerText = '10%';
         document.getElementById('emptyState').style.display = 'block';
         canvas.style.display = 'none';
+        updatePagerUI();
         updatePrintHeader();
         updatePricesFromCatalog();
         renderList();
@@ -1285,6 +1357,144 @@
     }
 
     /* ============ ЗАГРУЗКА PDF ============ */
+    /* ============ СТРАНИЦЫ (ПОСТРАНИЧНЫЙ ПРОСМОТР) ============ */
+    function pageKey(projectId, i) { return 'page_' + projectId + '_' + i; }
+    function zonePageIndex(z) { const p = parseInt(z && z.pg); return Number.isFinite(p) && p >= 0 ? p : 0; }
+    function isZoneOnCurrentPage(z) { return zonePageIndex(z) === currentPageIndex; }
+    function pagesCounted() { return pages.filter((p, i) => zones.some(z => zonePageIndex(z) === i)).length; }
+    function resetPageInteraction() {
+        isDrawingRect = false; isDrawingPoly = false; polyPoints = [];
+        isResizing = false; resizingZone = null; isMovingZone = false; movingZone = null;
+        isPanning = false; pendingZone = null; editingZoneId = null; hoveredZoneId = null;
+        activePointers.clear(); isPinching = false;
+    }
+
+    // Маленькая копия страницы для полосы миниатюр (чтобы не держать в DOM полноразмерные картинки)
+    function makePageThumb(dataUrl, maxSide) {
+        return new Promise(resolve => {
+            const im = new Image();
+            im.onload = () => {
+                try {
+                    const k = Math.min(1, (maxSide || 160) / Math.max(im.width, im.height));
+                    const c = document.createElement('canvas');
+                    c.width = Math.max(1, Math.round(im.width * k));
+                    c.height = Math.max(1, Math.round(im.height * k));
+                    const x = c.getContext('2d');
+                    x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height);
+                    x.drawImage(im, 0, 0, c.width, c.height);
+                    resolve(c.toDataURL('image/jpeg', 0.6));
+                } catch (e) { resolve(dataUrl); }
+            };
+            im.onerror = () => resolve(dataUrl);
+            im.src = dataUrl;
+        });
+    }
+    function updatePagerUI() {
+        const counter = document.getElementById('pageCounter');
+        const prev = document.getElementById('pgPrev');
+        const next = document.getElementById('pgNext');
+        const strip = document.getElementById('pageStrip');
+        if (!counter || !prev || !next) return;
+        const n = pages.length;
+        if (!n) {
+            counter.style.display = 'none'; prev.style.display = 'none'; next.style.display = 'none';
+            if (strip) { strip.style.display = 'none'; strip.innerHTML = ''; strip.dataset.sig = ''; }
+            return;
+        }
+        counter.style.display = 'flex';
+        document.getElementById('pgCur').innerText = currentPageIndex + 1;
+        document.getElementById('pgTotal').innerText = n;
+        prev.style.display = 'flex'; next.style.display = 'flex';
+        prev.disabled = currentPageIndex <= 0;
+        next.disabled = currentPageIndex >= n - 1;
+        if (strip) {
+            if (n > 1) {
+                strip.style.display = 'flex';
+                const sig = n + ':' + pages.map(p => p.label).join(',');
+                if (strip.dataset.sig !== sig) {
+                    strip.innerHTML = pages.map((p, i) =>
+                        `<div class="page-thumb" data-pg="${i}" title="Страница ${i + 1}"><img src="${p.thumb || p.dataUrl}" alt=""><span>${i + 1}</span></div>`
+                    ).join('');
+                    strip.querySelectorAll('.page-thumb').forEach(el => {
+                        el.onclick = () => gotoPage(parseInt(el.dataset.pg, 10));
+                    });
+                    strip.dataset.sig = sig;
+                }
+                strip.querySelectorAll('.page-thumb').forEach((el, i) => el.classList.toggle('active', i === currentPageIndex));
+                const act = strip.querySelector('.page-thumb.active');
+                if (act) strip.scrollTo({ left: act.offsetLeft - strip.clientWidth / 2 + act.offsetWidth / 2, behavior: 'smooth' });
+            } else {
+                strip.style.display = 'none'; strip.innerHTML = ''; strip.dataset.sig = '';
+            }
+        }
+    }
+    async function showPage(index) {
+        if (!pages.length) { resetCanvasView(); updatePagerUI(); return; }
+        currentPageIndex = Math.max(0, Math.min(pages.length - 1, index));
+        resetPageInteraction();
+        const p = pages[currentPageIndex];
+        pdfTexts = Array.isArray(p.texts) ? p.texts : [];
+        updatePagerUI();
+        await new Promise(resolve => {
+            const done = () => {
+                img.onload = null; img.onerror = null;
+                canvas.width = img.width; canvas.height = img.height;
+                p.w = img.width; p.h = img.height;
+                document.getElementById('emptyState').style.display = 'none';
+                canvas.style.display = 'block';
+                fitToScreen();
+                redrawCanvas();
+                resolve();
+            };
+            img.onload = done;
+            img.onerror = done;
+            img.src = p.dataUrl;
+        });
+        renderList();
+        updateStats();
+    }
+    function gotoPage(i) { if (!Number.isFinite(i) || i === currentPageIndex || !pages[i]) return; showPage(i); }
+    function nextPage() { if (currentPageIndex < pages.length - 1) showPage(currentPageIndex + 1); }
+    function prevPage() { if (currentPageIndex > 0) showPage(currentPageIndex - 1); }
+    async function setPages(list) {
+        if (zones.length > 0 && !confirm('Новые страницы заменят текущие: нарисованные зоны будут удалены. Продолжить?')) return false;
+        resetPageInteraction();
+        const oldCount = pages.length;
+        pages = list.map((p, i) => ({
+            label: p.label != null ? p.label : (i + 1),
+            dataUrl: p.dataUrl,
+            w: toNum(p.w), h: toNum(p.h),
+            texts: Array.isArray(p.texts) ? p.texts : []
+        }));
+        currentPageIndex = 0;
+        zones = [];
+        undoStack = []; redoStack = [];
+        updateUndoRedoButtons();
+        for (const p of pages) p.thumb = await makePageThumb(p.dataUrl);
+        renderList();
+        await showPage(0);
+        calculate();
+        if (currentProjectId) {
+            deleteImageFromDB('image_' + currentProjectId);
+            for (let i = pages.length; i < oldCount; i++) deleteImageFromDB(pageKey(currentProjectId, i));
+            for (let i = 0; i < pages.length; i++) saveImageToDB(pages[i].dataUrl, pageKey(currentProjectId, i));
+        }
+        scheduleSave();
+        return true;
+    }
+    async function deleteAllPageImages(projectId) {
+        if (!projectId) return;
+        await deleteImageFromDB('image_' + projectId);
+        for (let i = 0; i < 100; i++) deleteImageFromDB(pageKey(projectId, i));
+    }
+    function showZonePage(i) {
+        const z = zones[i];
+        if (!z) return;
+        const pg = zonePageIndex(z);
+        if (pg !== currentPageIndex && pages[pg]) { showPage(pg); return; }
+        setListHover(z.id);
+    }
+
     async function loadFile(e) {
         const file = e.target.files[0];
         if (!file) return;
@@ -1367,77 +1577,27 @@
         if (checkboxes.length === 0) return;
         const pagesToLoad = Array.from(checkboxes).map(cb => parseInt(cb.value)).sort((a, b) => a - b);
         document.getElementById('pdfModal').style.display = 'none';
-        if (pagesToLoad.length === 1) {
-            const page = await currentPdfDoc.getPage(pagesToLoad[0]);
+        // Каждая выбранная страница остаётся отдельной страницей (листаются стрелками),
+        // а не склеивается в одну длинную картинку.
+        const loadedPages = [];
+        for (const pNum of pagesToLoad) {
+            const page = await currentPdfDoc.getPage(pNum);
             const viewport = page.getViewport({ scale: pdfScale(page) });
-            const canvasEl = document.createElement('canvas');
-            const context = canvasEl.getContext('2d');
-            canvasEl.height = viewport.height;
-            canvasEl.width = viewport.width;
-            context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvasEl.width, canvasEl.height);
-            await page.render({ canvasContext: context, viewport: viewport }).promise;
-            const dataUrl = canvasEl.toDataURL('image/jpeg', 0.85);
-            pendingTexts = await pdfPageTexts(page, viewport, 1, 0);
-            await processLoadedImage(dataUrl);
-        } else {
-            const canvases = [], pgInfo = [];
-            let totalHeight = 0, maxWidth = 0;
-            for (let pNum of pagesToLoad) {
-                const page = await currentPdfDoc.getPage(pNum);
-                const viewport = page.getViewport({ scale: pdfScale(page) });
-                const cvs = document.createElement('canvas');
-                cvs.height = viewport.height;
-                cvs.width = viewport.width;
-                await page.render({ canvasContext: cvs.getContext('2d'), viewport: viewport }).promise;
-                canvases.push(cvs);
-                pgInfo.push({ page, viewport, h: cvs.height });
-                totalHeight += cvs.height + 20;
-                if (cvs.width > maxWidth) maxWidth = cvs.width;
-            }
-            const finalCanvas = document.createElement('canvas');
-            const k = Math.min(1, Math.sqrt(14e6 / (maxWidth * (totalHeight - 20))));
-            finalCanvas.width = Math.round(maxWidth * k);
-            finalCanvas.height = Math.round((totalHeight - 20) * k);
-            const finalCtx = finalCanvas.getContext('2d');
-            finalCtx.fillStyle = '#ffffff';
-            finalCtx.fillRect(0, 0, finalCanvas.width, finalCanvas.height);
-            let currentY = 0;
-            canvases.forEach((cvs, idx) => {
-                finalCtx.drawImage(cvs, 0, currentY * k, cvs.width * k, cvs.height * k);
-                currentY += cvs.height;
-                if (idx < canvases.length - 1) {
-                    finalCtx.fillStyle = '#000000';
-                    finalCtx.fillRect(0, currentY * k, finalCanvas.width, 20 * k);
-                    currentY += 20;
-                }
-            });
-            const dataUrl = finalCanvas.toDataURL('image/jpeg', 0.85);
-            pendingTexts = [];
-            let offY = 0;
-            for (const pi of pgInfo) {
-                pendingTexts = pendingTexts.concat(await pdfPageTexts(pi.page, pi.viewport, k, offY * k));
-                offY += pi.h + 20;
-            }
-            await processLoadedImage(dataUrl);
+            const cvs = document.createElement('canvas');
+            cvs.width = Math.max(1, Math.round(viewport.width));
+            cvs.height = Math.max(1, Math.round(viewport.height));
+            const c = cvs.getContext('2d');
+            c.fillStyle = '#ffffff'; c.fillRect(0, 0, cvs.width, cvs.height);
+            await page.render({ canvasContext: c, viewport: viewport }).promise;
+            const texts = await pdfPageTexts(page, viewport, 1, 0);
+            loadedPages.push({ label: pNum, dataUrl: cvs.toDataURL('image/jpeg', 0.85), w: cvs.width, h: cvs.height, texts });
         }
+        pendingTexts = [];
+        await setPages(loadedPages);
     }
-    async function processLoadedImage(dataUrl) {
-        if (zones.length > 0 && !confirm('Новая картинка заменит текущую: нарисованные зоны будут удалены. Продолжить?')) return;
-        pdfTexts = pendingTexts || []; pendingTexts = [];
-        img.onload = async () => {
-            canvas.width = img.width;
-            canvas.height = img.height;
-            document.getElementById('emptyState').style.display = 'none';
-            canvas.style.display = 'block';
-            if (zones.length > 0) pushHistory();
-            zones = [];
-            renderList();
-            calculate();
-            fitToScreen();
-            redrawCanvas();
-            try { await saveImageToDB(dataUrl, 'image_' + currentProjectId); scheduleSave(); } catch (err) { console.warn(err); }
-        };
-        img.src = dataUrl;
+    async function processLoadedImage(dataUrl, label) {
+        await setPages([{ label: label || 1, dataUrl: dataUrl, texts: pendingTexts || [] }]);
+        pendingTexts = [];
     }
     function resetCanvasView() {
         img = new Image();
@@ -1445,7 +1605,10 @@
         canvas.width = 0; canvas.height = 0;
         document.getElementById('emptyState').style.display = 'block';
         canvas.style.display = 'none';
+        updatePagerUI();
     }
+
+    /* ============ КООРДИНАТЫ И ЗОНЫ ============ */
     function restoreImageFromDataUrl(dataUrl) {
         return new Promise((resolve) => {
             img.onload = () => {
@@ -1510,6 +1673,7 @@
             const pos = getPos(e);
             for (let i = zones.length - 1; i >= 0; i--) {
                 const z = zones[i];
+                if (!isZoneOnCurrentPage(z)) continue;
                 let inside = false;
                 if (z.isPoly && z.points) inside = isPointInPolygon(pos, z.points);
                 else if (!z.isPoly) inside = pos.x >= z.x && pos.x <= z.x + z.w && pos.y >= z.y && pos.y <= z.y + z.h;
@@ -1534,6 +1698,7 @@
         const pos = getPos(e);
         if (!isDrawingPoly && !isDrawingRect) {
             for (let z of zones) {
+                if (!isZoneOnCurrentPage(z)) continue;
                 for (let h of getZoneHandles(z)) {
                     if (Math.hypot(pos.x - h.x, pos.y - h.y) < HANDLE_SIZE * 2) {
                         historyPushedThisAction = false;
@@ -1578,12 +1743,14 @@
             let hover = null;
             for (let i = zones.length - 1; i >= 0; i--) {
                 const z = zones[i];
+                if (!isZoneOnCurrentPage(z)) continue;
                 let inside = false;
                 if (z.isPoly && z.points) inside = isPointInPolygon(pos, z.points);
                 else if (!z.isPoly) inside = pos.x >= z.x && pos.x <= z.x + z.w && pos.y >= z.y && pos.y <= z.y + z.h;
                 if (inside) { hover = z.id; break; }
             }
             for (let z of zones) {
+                if (!isZoneOnCurrentPage(z)) continue;
                 for (let h of getZoneHandles(z)) {
                     if (Math.hypot(pos.x - h.x, pos.y - h.y) < HANDLE_SIZE * 2) { cursor = h.cursor; hover = z.id; break; }
                 }
@@ -1652,6 +1819,7 @@
             realWidth: defaultW,
             realHeight: parseFloat(document.getElementById('wallH').value),
             isPoly: false,
+            pg: currentPageIndex,
             panelArt: isLouver ? null : document.getElementById('panelType').value,
             louverArt: isLouver ? document.getElementById('louverWidth').value : null
         };
@@ -1672,6 +1840,7 @@
             x: minX, y: minY, w: maxX - minX, h: maxY - minY,
             realWidth: '', realHeight: parseFloat(document.getElementById('wallH').value),
             isPoly: true, points: [...polyPoints],
+            pg: currentPageIndex,
             panelArt: document.getElementById('panelType').value,
             louverArt: null
         };
@@ -1707,7 +1876,7 @@
             const idx = zones.findIndex(z => z.id === editingZoneId);
             if (idx !== -1) zones[idx] = { ...pendingZone };
         } else {
-            zones.push({ ...pendingZone, qty: 1 });
+            zones.push({ ...pendingZone, qty: 1, pg: currentPageIndex });
         }
         renderList();
         calculate();
@@ -1726,6 +1895,7 @@
         const canvasWidth = canvas.width;
         const fontSize = Math.max(16, canvasWidth / 55);
         zones.forEach((z, idx) => {
+            if (!isZoneOnCurrentPage(z)) return;
             ctx.beginPath();
             if (z.isPoly && z.points) {
                 ctx.moveTo(z.points[0].x, z.points[0].y);
@@ -1828,11 +1998,14 @@
             <div class="zone-item ${z.id === hoveredZoneId ? 'hovered' : ''}"
                  id="zone-item-${z.id}"
                  onmouseenter="setListHover('${z.id}')"
-                 onmouseleave="setListHover(null)">
+                 onmouseleave="setListHover(null)"
+                 onclick="showZonePage(${i})">
                 <div style="flex-grow: 1;">
                     <div style="display:flex; align-items:center; gap:5px; margin-bottom:4px;">
                         <span style="cursor:pointer" onclick="toggleZoneType(${i}); event.stopPropagation();" title="Нажмите: панель ⇄ лувер" class="zone-badge ${z.type === 'panel' ? 'badge-panel' : (z.type === 'louver' ? 'badge-louver' : 'badge-panel')}">${z.type === 'panel' ? 'ПАНЕЛЬ' : (z.type === 'louver' ? 'ЛУВЕР' : 'ДИАГОНАЛЬ')}</span>
                         <span style="font-weight:bold; color:var(--text-muted); font-size:10px;">№${i + 1}</span>
+                        ${pages.length > 1 ? `<span class="page-badge" title="Страница ${zonePageIndex(z) + 1}">стр. ${zonePageIndex(z) + 1}</span>` : ''}
+                        ${z.auto ? '<i class="fas fa-wand-magic-sparkles" style="font-size:10px; color:var(--text-muted);" title="Распознано автоматически: при повторном распознавании обновится, правки сохранятся"></i>' : ''}
                     </div>
                     <div class="zone-dimensions">
                         <input type="number" class="dim-input" value="${z.realWidth}" onchange="changeDimension(${i}, 'realWidth', this.value)" onclick="event.stopPropagation()" title="Ширина, мм">
@@ -1876,6 +2049,7 @@
         const copy = JSON.parse(JSON.stringify(z));
         copy.id = 'z' + Date.now() + Math.floor(Math.random() * 1000);
         copy.qty = 1;
+        copy.auto = 0;
         copy.x = z.x + 20; copy.y = z.y + 20;
         if (copy.points) copy.points = copy.points.map(p => ({ x: p.x + 20, y: p.y + 20 }));
         zones.push(copy);
@@ -2002,13 +2176,15 @@
             if (z.type === 'louver') {
                 const art = z.louverArt || currentLouverArt;
                 const w = getLouverWidth(art);
-                if (!louversByArt[art]) louversByArt[art] = { width: w, pieces: [] };
+                if (!louversByArt[art]) louversByArt[art] = { width: w, pieces: [], pages: new Set() };
                 louversByArt[art].pieces.push({ w: rw, h: rh, qty: q });
+                louversByArt[art].pages.add(zonePageIndex(z) + 1);
             } else {
                 const art = z.panelArt || currentPanelArt;
                 const w = PANEL_STD_W;
-                if (!panelsByArt[art]) panelsByArt[art] = { width: w, pieces: [] };
+                if (!panelsByArt[art]) panelsByArt[art] = { width: w, pieces: [], pages: new Set() };
                 panelsByArt[art].pieces.push({ w: rw, h: rh, qty: q });
+                panelsByArt[art].pages.add(zonePageIndex(z) + 1);
             }
         });
 
@@ -2029,13 +2205,13 @@
         for (const [art, group] of Object.entries(panelsByArt)) {
             const raw = packGroup(group);
             const withWaste = raw + Math.ceil(raw * currentWastePercent / 100);
-            panels.push({ art, count: withWaste, raw, width: group.width });
+            panels.push({ art, count: withWaste, raw, width: group.width, pages: Array.from(group.pages).sort((a, b) => a - b) });
             totalPanels += withWaste;
         }
         for (const [art, group] of Object.entries(louversByArt)) {
             const raw = packGroup(group);
             const withWaste = raw + Math.ceil(raw * currentWastePercent / 100);
-            louvers.push({ art, count: withWaste, raw, width: group.width });
+            louvers.push({ art, count: withWaste, raw, width: group.width, pages: Array.from(group.pages).sort((a, b) => a - b) });
             totalLouvers += withWaste;
         }
 
@@ -2055,6 +2231,11 @@
         za.innerText = c.areaSqM.toFixed(2);
         zp.innerText = totalItems;
         zp.title = `Панели: ${c.totalPanels} · Луверы: ${c.totalLouvers}${currentWastePercent ? ' (включая запас ' + currentWastePercent + '%)' : ''}`;
+        const zpg = document.getElementById('statPages');
+        if (zpg) {
+            zpg.innerText = pages.length ? `${currentPageIndex + 1}/${pages.length}` : '0/0';
+            zpg.title = `Страниц посчитано: ${pagesCounted()} из ${pages.length}`;
+        }
     }
 
     function calculate() {
@@ -2079,6 +2260,10 @@
         const mode = document.getElementById('priceMode').value;
 
         function groupRow(title) { return `<tr class="group-row"><td colspan="7">${title}</td></tr>`; }
+        function pageBadge(r) {
+            if (!r || !Array.isArray(r.pages) || !r.pages.length) return '';
+            return `<span class="page-badge" title="Страницы, с которых посчитано">стр. ${r.pages.join(', ')}</span>`;
+        }
 
         // ===== Основные материалы =====
         if (c.panels.length > 0 || c.louvers.length > 0) {
@@ -2093,7 +2278,7 @@
                 const note = (r.count > r.raw) ? `<div style="font-size:10px; color:var(--text-muted);">из них запас: ${r.count - r.raw} шт</div>` : '';
                 html += `<tr>
                     <td style="color:var(--text-muted); text-align:center;">${rowNum++}</td>
-                    <td>Бамбуковая панель ${esc(name)}${note}</td>
+                    <td>Бамбуковая панель ${esc(name)}${note}${pageBadge(r)}</td>
                     <td style="text-align:center;">${r.count}</td>
                     <td style="text-align:center;">шт</td>
                     <td style="text-align:right;"><input type="number" class="table-input-price calc-base-price" data-qty="${r.count}" value="${price}" onchange="updateRowPriceInput(this)"></td>
@@ -2111,7 +2296,7 @@
                 const note = (r.count > r.raw) ? `<div style="font-size:10px; color:var(--text-muted);">из них запас: ${r.count - r.raw} шт</div>` : '';
                 html += `<tr>
                     <td style="color:var(--text-muted); text-align:center;">${rowNum++}</td>
-                    <td>Лувер ${esc(name)}${note}</td>
+                    <td>Лувер ${esc(name)}${note}${pageBadge(r)}</td>
                     <td style="text-align:center;">${r.count}</td>
                     <td style="text-align:center;">шт</td>
                     <td style="text-align:right;"><input type="number" class="table-input-price calc-base-price" data-qty="${r.count}" value="${price}" onchange="updateRowPriceInput(this)"></td>
@@ -2186,6 +2371,17 @@
         }
 
         tbody.innerHTML = html;
+        const summary = document.getElementById('pagesSummary');
+        if (summary) {
+            if (pages.length) {
+                const counted = pagesCounted();
+                summary.style.display = 'flex';
+                summary.innerHTML = `<i class="fas fa-file-pdf" style="color:var(--accent)"></i> Страниц загружено: <b>${pages.length}</b> · посчитано: <b>${counted}</b> из <b>${pages.length}</b>`;
+            } else {
+                summary.style.display = 'none';
+                summary.innerHTML = '';
+            }
+        }
         calculateTotalOnly();
         updateStats();
     }
@@ -2200,7 +2396,9 @@
                 const cells = tr.querySelectorAll('td');
                 if (cells.length < 6) return;
                 const nameIn = cells[1].querySelector('input');
-                const name = nameIn ? nameIn.value : cells[1].textContent.trim();
+                const nameCell = cells[1].cloneNode(true);
+                nameCell.querySelectorAll('.page-badge').forEach(el => el.remove());
+                const name = nameIn ? nameIn.value : nameCell.textContent.trim();
                 const qtyIn = cells[2].querySelector('input');
                 const qty = qtyIn ? qtyIn.value : cells[2].textContent.trim();
                 const unitIn = cells[3].querySelector('input');
@@ -2229,6 +2427,7 @@
             saveState();
             const state = getStateForSave();
             if (img.src && img.src.startsWith('data:')) state.imageDataUrl = img.src;
+            if (pages.length) state.pageImages = pages.map(p => p.dataUrl);
             downloadTextFile(JSON.stringify(state, null, 2),
                 `Проект_${(document.getElementById('clientName').value || 'клиент').replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.json`,
                 'application/json');
@@ -2249,8 +2448,13 @@
                 const st = valid[i];
                 const id = 'proj_' + (Date.now() + i);
                 const image = typeof st.imageDataUrl === 'string' && st.imageDataUrl.startsWith('data:image/') ? st.imageDataUrl : null;
+                const pageImages = Array.isArray(st.pageImages) ? st.pageImages.filter(d => typeof d === 'string' && d.startsWith('data:image/')) : [];
                 const total = st._total;
-                delete st.imageDataUrl; delete st._total;
+                delete st.imageDataUrl; delete st._total; delete st.pageImages;
+                if (pageImages.length) {
+                    for (let pi = 0; pi < pageImages.length; pi++) await saveImageToDB(pageImages[pi], pageKey(id, pi));
+                    if (!Array.isArray(st.pages) || !st.pages.length) st.pages = pageImages.map((_, pi) => ({ label: pi + 1 }));
+                }
                 localStorage.setItem('forone_proj_' + id, JSON.stringify(st));
                 if (image) await saveImageToDB(image, 'image_' + id);
                 projects.push({ id, name: String(st.clientName || 'Импортированный проект'), address: String(st.clientAddress || ''), total: String(total || '0') });
@@ -2419,34 +2623,82 @@
             const c = cvs.getContext('2d', { willReadFrequently: true });
             c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H); c.drawImage(img, 0, 0);
             const rects = detectPanelRects(c.getImageData(0, 0, W, H), W, H);
-            if (!rects.length) { alert("Контуры панелей не найдены. Обведите панели инструментом «Панель» вручную."); return; }
+            // Повторное распознавание обновляет прежние авто-зоны этой страницы, а не добавляет дубли.
+            // Ручные зоны (нарисованные инструментами) не трогаем.
+            const pageZones = zones.filter(isZoneOnCurrentPage);
+            const manualZones = pageZones.filter(z => !z.auto);
+            const prevAuto = pageZones.filter(z => z.auto);
+            if (!rects.length) {
+                if (prevAuto.length && confirm('Контуры панелей не найдены. Удалить прежние распознанные зоны этой страницы?\nРучные зоны останутся.')) {
+                    pushHistory();
+                    const staleIds = new Set(prevAuto.map(z => z.id));
+                    zones = zones.filter(z => !staleIds.has(z.id));
+                    renderList(); calculate(); redrawCanvas(); scheduleSave();
+                } else {
+                    alert("Контуры панелей не найдены. Обведите панели инструментом «Панель» вручную.");
+                }
+                return;
+            }
             let scale = scaleFromTexts(rects), how = 'из текста чертежа';
             if (!scale) {
                 try { await ocrDigits(W, H); scale = scaleFromTexts(rects); how = 'OCR цифр'; } catch (e) { console.warn('OCR:', e); }
             }
             if (!scale) {
                 const widest = rects.reduce((a, b) => b.w > a.w ? b : a);
-                const v = parseFloat(prompt('Размеры в PDF не распознаны. Введите реальную ширину самой широкой найденной панели, мм:', ''));
+                const v = parseFloat(prompt('Размеры в чертеже не распознаны. Введите реальную ширину самой широкой найденной панели, мм:', ''));
                 if (v > 0) { scale = v / widest.w; how = 'калибровка по вашей ширине'; }
             }
             const wallW0 = parseFloat(document.getElementById('wallW').value) || 3000;
             const wallH0 = parseFloat(document.getElementById('wallH').value) || 2800;
             if (!scale) { scale = 0; how = 'по размерам стены (приблизительно)'; }
-            let filtered = rects.filter(r => !zones.some(z => iouRect({ x: z.x, y: z.y, w: z.w, h: z.h }, r) > 0.5)).slice(0, 30);
-            if (!filtered.length) { alert("Новых панелей не найдено."); return; }
+            const candidates = rects.filter(r => !manualZones.some(z => iouRect({ x: z.x, y: z.y, w: z.w, h: z.h }, r) > 0.5)).slice(0, 30);
+            if (!candidates.length && !prevAuto.length) { alert("Новых панелей не найдено."); return; }
             pushHistory();
-            const panelArt = document.getElementById('panelType').value;
-            const newZones = filtered.map((r, i) => ({
-                id: 'z' + Date.now() + i + Math.floor(Math.random() * 1000),
-                type: 'panel',
-                x: r.x, y: r.y, w: r.w, h: r.h,
-                realWidth: scale ? snapToText(r.w * scale) : Math.round((r.w / img.width) * wallW0),
-                realHeight: scale ? snapToText(r.h * scale) : Math.round((r.h / img.height) * wallH0),
-                isPoly: false, qty: 1,
-                panelArt: panelArt, louverArt: null
-            }));
-            zones = zones.concat(newZones);
             const st = readStamp(), info = [];
+            // Артикул: из штампа чертежа, иначе — выбранный в списке
+            const panelArt = st.art || document.getElementById('panelType').value;
+            // 1. Сопоставляем прежние авто-зоны с новыми контурами: геометрия обновляется,
+            //    правки ширины/высоты/количества сохраняются, артикул берётся из нового распознавания.
+            const usedCandidates = new Set();
+            const matched = [], stale = [];
+            prevAuto.forEach(z => {
+                let best = -1, bestIou = 0;
+                candidates.forEach((r, i) => {
+                    if (usedCandidates.has(i)) return;
+                    const v = iouRect({ x: z.x, y: z.y, w: z.w, h: z.h }, r);
+                    if (v > bestIou) { bestIou = v; best = i; }
+                });
+                if (best >= 0 && bestIou >= 0.5) {
+                    usedCandidates.add(best);
+                    const r = candidates[best];
+                    z.x = r.x; z.y = r.y; z.w = r.w; z.h = r.h;
+                    if (z.type !== 'louver') z.panelArt = panelArt;
+                    matched.push(z);
+                } else {
+                    stale.push(z);
+                }
+            });
+            // 2. Прежние авто-зоны, которых больше нет на чертеже, убираем.
+            if (stale.length) {
+                const staleIds = new Set(stale.map(z => z.id));
+                zones = zones.filter(z => !staleIds.has(z.id));
+            }
+            // 3. Оставшиеся контуры добавляем как новые авто-зоны.
+            const added = [];
+            candidates.forEach((r, i) => {
+                if (usedCandidates.has(i)) return;
+                added.push({
+                    id: 'z' + Date.now() + i + Math.floor(Math.random() * 1000),
+                    type: 'panel',
+                    x: r.x, y: r.y, w: r.w, h: r.h,
+                    realWidth: scale ? snapToText(r.w * scale) : Math.round((r.w / img.width) * wallW0),
+                    realHeight: scale ? snapToText(r.h * scale) : Math.round((r.h / img.height) * wallH0),
+                    isPoly: false, qty: 1,
+                    pg: currentPageIndex, auto: 1,
+                    panelArt: panelArt, louverArt: null
+                });
+            });
+            zones = zones.concat(added);
             if (st.art) {
                 const sel = document.getElementById('panelType');
                 sel.value = st.art;
@@ -2461,7 +2713,7 @@
             if (st.ral) info.push(st.ral);
             if (st.title) info.push('Стена: ' + st.title);
             if (scale) {
-                const all = zones.filter(z => z.type !== 'louver');
+                const all = zones.filter(z => z.type !== 'louver' && isZoneOnCurrentPage(z));
                 if (all.length) {
                     const minX = Math.min(...all.map(z => z.x)), maxX = Math.max(...all.map(z => z.x + z.w));
                     const hh = Math.max(...all.map(z => parseFloat(z.realHeight) || 0));
@@ -2471,12 +2723,19 @@
                 }
             }
             renderList(); calculate(); redrawCanvas(); scheduleSave();
-            alert(`Найдено зон: ${newZones.length}. Размеры: ${how}.\n` + (info.length ? info.join('\n') + '\n' : '') +
+            const parts = [`Распознано панелей: ${candidates.length}`];
+            if (matched.length) parts.push(`обновлено: ${matched.length}`);
+            if (added.length) parts.push(`добавлено: ${added.length}`);
+            if (stale.length) parts.push(`убрано: ${stale.length}`);
+            alert(parts.join(', ') + (pages.length > 1 ? ` (страница ${currentPageIndex + 1})` : '') + `. Размеры: ${how}.\n` +
+                (matched.length ? 'Ваши правки размеров и количества сохранены.\n' : '') +
+                (manualZones.length ? `Ручные зоны не затронуты: ${manualZones.length}.\n` : '') +
+                (info.length ? info.join('\n') + '\n' : '') +
                 (st.notes.length ? 'Примечания: ' + st.notes.join('; ') + '\n' : '') +
                 'Проверьте обводку и числа в списке.');
         } catch (err) {
             console.error("Ошибка распознавания:", err);
-            alert("Произошла ошибка при анализе PDF.");
+            alert("Произошла ошибка при анализе чертежа.");
         } finally {
             btn.innerHTML = originalText;
             btn.disabled = false;
