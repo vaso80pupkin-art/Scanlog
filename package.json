@@ -1,0 +1,12 @@
+{
+  "name": "scanlog",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "test:visual": "playwright test",
+    "test:visual:update": "playwright test --update-snapshots"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}
