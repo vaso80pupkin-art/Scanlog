@@ -707,6 +707,8 @@
     let currentZoom = 1.0;
     const MIN_ZOOM = 0.1, MAX_ZOOM = 10.0;
     const DEFAULT_LOAD_ZOOM = 0.92;
+    const ZOOM_STORAGE_KEY = 'forone_zoom_preference';
+    let zoomSaveTimeout = null;
     let panX = 0, panY = 0;
     let isPanning = false, startPanX = 0, startPanY = 0, initialPanX = 0, initialPanY = 0;
     let activePointers = new Map();
@@ -1500,12 +1502,26 @@
 
     /* ============ ZOOM / PAN ============ */
     function updateTransform() { if (canvas) canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${currentZoom})`; }
+    function saveZoomPreference() {
+        clearTimeout(zoomSaveTimeout);
+        zoomSaveTimeout = setTimeout(() => {
+            try { localStorage.setItem(ZOOM_STORAGE_KEY, String(currentZoom)); } catch (_) {}
+        }, 120);
+    }
+    function getPreferredZoom() {
+        try {
+            const value = parseFloat(localStorage.getItem(ZOOM_STORAGE_KEY));
+            if (Number.isFinite(value) && value >= MIN_ZOOM && value <= MAX_ZOOM) return value;
+        } catch (_) {}
+        return DEFAULT_LOAD_ZOOM;
+    }
     function applyZoom(nz) {
         currentZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nz));
         const slider = document.getElementById('zoomSlider');
         if (slider) slider.value = Math.round(currentZoom * 100);
         document.getElementById('zoomText').innerText = Math.round(currentZoom * 100) + '%';
         updateTransform();
+        saveZoomPreference();
     }
     function zoomIn() { applyZoom(currentZoom + 0.2); scheduleSave(); }
     function zoomOut() { applyZoom(currentZoom - 0.2); scheduleSave(); }
@@ -1524,7 +1540,7 @@
     }
     function setDefaultLoadZoom() {
         panX = 0; panY = 0;
-        applyZoom(DEFAULT_LOAD_ZOOM);
+        applyZoom(getPreferredZoom());
         scheduleSave();
     }
     function resetView() { fitToScreen(); }
