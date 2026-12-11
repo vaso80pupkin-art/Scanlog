@@ -59,6 +59,19 @@
         .input-group label { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
         .input-group input, .input-group select { width: 100%; background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main); padding: 10px; border-radius: 8px; font-size: 16px; outline: none; }
         .input-group input:focus, .input-group select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow); }
+        .searchable-select { position: relative; width: 100%; }
+        .searchable-select-native { position: absolute; width: 1px !important; height: 1px; opacity: 0; pointer-events: none; }
+        .searchable-select-trigger { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main); padding: 10px; border-radius: 8px; font-size: 16px; text-align: left; cursor: pointer; }
+        .searchable-select-trigger::after { content: '▾'; color: var(--text-muted); font-size: 13px; }
+        .searchable-select.open .searchable-select-trigger { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow); }
+        .searchable-select-menu { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 120; padding: 6px; background: var(--bg-panel); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 8px 24px var(--shadow); }
+        .searchable-select.open .searchable-select-menu { display: block; }
+        .searchable-select-search { width: 100%; background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main); padding: 7px 9px; border-radius: 6px; font-size: 13px; outline: none; }
+        .searchable-select-search:focus { border-color: var(--accent); }
+        .searchable-select-options { max-height: 230px; overflow-y: auto; margin-top: 6px; }
+        .searchable-select-option { padding: 8px 9px; border-radius: 5px; color: var(--text-main); font-size: 13px; cursor: pointer; }
+        .searchable-select-option:hover, .searchable-select-option.selected { background: var(--glow); color: var(--accent); }
+        .searchable-select-empty { padding: 8px 9px; color: var(--text-muted); font-size: 12px; }
         .stats-bar { background: var(--bg-dark); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; justify-content: space-between; gap: 10px; font-size: 11px; margin-bottom: 8px; flex-wrap: wrap; box-shadow: inset 0 2px 5px var(--shadow); }
         .stats-bar b { color: var(--accent); font-size: 13px; }
         .stats-bar span { display: flex; align-items: center; gap: 5px; }
@@ -350,10 +363,15 @@
                     </div>
                     <div class="input-row">
                         <div class="input-group">
-                            <label for="panelSearch">Поиск панели (Панель и Лассо)</label>
-                            <input type="search" id="panelSearch" placeholder="Артикул или название" oninput="filterPanelOptions()" autocomplete="off">
-                            <label for="panelType" style="margin-top: 8px;">Панель (Артикул)</label>
-                            <select id="panelType" onchange="updatePricesFromCatalog()"></select>
+                            <label>Панель (Артикул)</label>
+                            <div class="searchable-select" id="panelTypePicker">
+                                <select id="panelType" class="searchable-select-native" onchange="updatePricesFromCatalog()"></select>
+                                <button type="button" class="searchable-select-trigger" id="panelTypeTrigger" onclick="toggleSearchableSelect('panelType')">Выберите панель</button>
+                                <div class="searchable-select-menu">
+                                    <input type="search" class="searchable-select-search" id="panelTypeSearch" placeholder="Поиск по артикулу или названию" autocomplete="off" oninput="filterSearchableSelect('panelType')">
+                                    <div class="searchable-select-options" id="panelTypeOptions"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div class="input-row" style="margin-top: 10px; flex-direction: column;">
@@ -427,7 +445,14 @@
                     </div>
                     <div class="floating-louver-settings" id="louverSettings">
                         <label>Артикул лувера:</label>
-                        <select id="louverWidth" onchange="updatePricesFromCatalog()"></select>
+                        <div class="searchable-select" id="louverWidthPicker">
+                            <select id="louverWidth" class="searchable-select-native" onchange="updatePricesFromCatalog()"></select>
+                            <button type="button" class="searchable-select-trigger" id="louverWidthTrigger" onclick="toggleSearchableSelect('louverWidth')">Выберите лувер</button>
+                            <div class="searchable-select-menu">
+                                <input type="search" class="searchable-select-search" id="louverWidthSearch" placeholder="Поиск по артикулу или названию" autocomplete="off" oninput="filterSearchableSelect('louverWidth')">
+                                <div class="searchable-select-options" id="louverWidthOptions"></div>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="zoom-controls" id="zoomControls">
@@ -998,6 +1023,7 @@
         el('invoiceNum').value = '4967'; el('invoiceDate').value = todayLocal();
         el('priceMode').value = 'retail';
         el('panelType').value = 'K01-127X'; el('louverWidth').value = 'K01-17N';
+        syncSearchableSelect('panelType'); syncSearchableSelect('louverWidth');
         el('wasteSlider').value = 10; el('wasteLabel').innerText = '10%';
         currentWastePercent = 10; lastWallH = 2800;
         currentPrices = { panel: 50000, louver: 9000, connectProfile: 3500, finishProfile: 3000, glue: 1500, labor: 5000, delivery: 10000 };
@@ -1247,6 +1273,7 @@
             document.getElementById('wasteLabel').innerText = '10%';
             lastWallH = 2800;
         }
+        syncSearchableSelect('panelType'); syncSearchableSelect('louverWidth');
         // Страницы: массив метаданных + картинки в IndexedDB (старые проекты — одна картинка)
         pages = []; currentPageIndex = 0;
         if (s && s.pdfSource) {
@@ -1519,6 +1546,7 @@
         if (!wrapper) return;
         wrapper.addEventListener('pointerdown', (e) => {
             if (e.button !== undefined && e.button !== 0) return;
+            if (e.target.closest('button, input, select, textarea, option, .searchable-select-menu')) return;
             const rect = wrapper.getBoundingClientRect();
             const containerRect = document.getElementById('canvasContainer').getBoundingClientRect();
             toolPanelDrag = {
@@ -1592,6 +1620,11 @@
                 else if (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey)) { e.preventDefault(); redo(); }
             }
         });
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.searchable-select')) {
+                document.querySelectorAll('.searchable-select.open').forEach(picker => picker.classList.remove('open'));
+            }
+        });
         document.getElementById('clientName').addEventListener('input', () => { updatePrintHeader(); scheduleSave(); });
         document.getElementById('clientAddress').addEventListener('input', () => { updatePrintHeader(); scheduleSave(); });
         document.getElementById('invoiceNum').addEventListener('input', () => { updatePrintHeader(); scheduleSave(); });
@@ -1648,41 +1681,83 @@
             panelSelect.appendChild(opt);
         }
         panelSelect.value = 'K01-127X';
-        filterPanelOptions(false);
+        syncSearchableSelect('panelType');
         for (const [art, data] of Object.entries(catalog.louvers)) {
             const opt = document.createElement('option');
             opt.value = art; opt.textContent = data.name;
             louverSelect.appendChild(opt);
         }
         louverSelect.value = 'K01-17N';
+        syncSearchableSelect('louverWidth');
     }
-    function filterPanelOptions(updatePrices = true) {
-        const search = document.getElementById('panelSearch');
-        const panelSelect = document.getElementById('panelType');
-        if (!search || !panelSelect) return;
-        const query = search.value.trim().toLocaleLowerCase('ru-RU');
-        const selected = panelSelect.value;
-        const matches = Object.entries(catalog.panels).filter(([art, data]) => {
-            const name = data && data.name ? data.name : '';
-            return !query || `${art} ${name}`.toLocaleLowerCase('ru-RU').includes(query);
+    function searchableSelectConfig(id) {
+        return {
+            select: document.getElementById(id),
+            picker: document.getElementById(id + 'Picker'),
+            trigger: document.getElementById(id + 'Trigger'),
+            search: document.getElementById(id + 'Search'),
+            options: document.getElementById(id + 'Options')
+        };
+    }
+    function syncSearchableSelect(id) {
+        const cfg = searchableSelectConfig(id);
+        if (!cfg.select || !cfg.options) return;
+        if (cfg.trigger) {
+            const selected = cfg.select.options[cfg.select.selectedIndex];
+            cfg.trigger.firstChild.textContent = selected ? selected.textContent : 'Выберите значение';
+        }
+        renderSearchableSelectOptions(id);
+    }
+    function renderSearchableSelectOptions(id) {
+        const cfg = searchableSelectConfig(id);
+        if (!cfg.select || !cfg.options) return;
+        const query = cfg.search ? cfg.search.value.trim().toLocaleLowerCase('ru-RU') : '';
+        const selected = cfg.select.value;
+        const matches = [...cfg.select.options].filter(option => {
+            if (option.disabled) return false;
+            return !query || option.textContent.toLocaleLowerCase('ru-RU').includes(query) || option.value.toLocaleLowerCase('ru-RU').includes(query);
         });
-        panelSelect.innerHTML = '';
+        cfg.options.innerHTML = '';
         if (!matches.length) {
-            const empty = document.createElement('option');
+            const empty = document.createElement('div');
+            empty.className = 'searchable-select-empty';
             empty.textContent = 'Ничего не найдено';
-            empty.disabled = true;
-            empty.selected = true;
-            panelSelect.appendChild(empty);
+            cfg.options.appendChild(empty);
             return;
         }
-        matches.forEach(([art, data]) => {
-            const opt = document.createElement('option');
-            opt.value = art;
-            opt.textContent = data.name;
-            panelSelect.appendChild(opt);
+        matches.forEach(option => {
+            const item = document.createElement('div');
+            item.className = 'searchable-select-option' + (option.value === selected ? ' selected' : '');
+            item.textContent = option.textContent;
+            item.dataset.value = option.value;
+            item.addEventListener('click', () => chooseSearchableOption(id, option.value));
+            cfg.options.appendChild(item);
         });
-        panelSelect.value = matches.some(([art]) => art === selected) ? selected : matches[0][0];
-        if (updatePrices) updatePricesFromCatalog();
+    }
+    function filterSearchableSelect(id) {
+        renderSearchableSelectOptions(id);
+    }
+    function chooseSearchableOption(id, value) {
+        const cfg = searchableSelectConfig(id);
+        if (!cfg.select) return;
+        cfg.select.value = value;
+        cfg.select.dispatchEvent(new Event('change', { bubbles: true }));
+        if (cfg.search) cfg.search.value = '';
+        syncSearchableSelect(id);
+        if (cfg.picker) cfg.picker.classList.remove('open');
+    }
+    function toggleSearchableSelect(id) {
+        const cfg = searchableSelectConfig(id);
+        if (!cfg.picker) return;
+        document.querySelectorAll('.searchable-select.open').forEach(picker => {
+            if (picker !== cfg.picker) picker.classList.remove('open');
+        });
+        const open = cfg.picker.classList.toggle('open');
+        if (open && cfg.search) {
+            cfg.search.focus();
+            cfg.search.select();
+            renderSearchableSelectOptions(id);
+        }
     }
     function changePriceMode() { updatePricesFromCatalog(); }
     function updatePricesFromCatalog() {
@@ -3483,7 +3558,7 @@
     function catEnsure(){for(const k of Object.keys(META))if(!catalog.panels[k])catalog.panels[k]={name:'БП '+(META[k].series||'')+' '+META[k].art,retail:0,partner:0}}
     function catApply(s){if(!s||typeof s!=='object')return;catMerge(catalog.panels,s.panels);catMerge(catalog.louvers,s.louvers);catMerge(META,s.META);catEnsure()}
     function catSave(){try{localStorage.setItem(CAT_KEY,JSON.stringify({rev:CAT_REV,panels:catalog.panels,louvers:catalog.louvers,META:META}))}catch(e){}}
-    function catSel(){const a=panelType.value,b=louverWidth.value;populateSelects();panelType.value=a;louverWidth.value=b;try{updatePricesFromCatalog()}catch(e){}}
+    function catSel(){const a=panelType.value,b=louverWidth.value;populateSelects();if([...panelType.options].some(o=>o.value===a))panelType.value=a;if([...louverWidth.options].some(o=>o.value===b))louverWidth.value=b;syncSearchableSelect('panelType');syncSearchableSelect('louverWidth');try{updatePricesFromCatalog()}catch(e){}}
     function catOpen(){catM.style.display='block';catSeries();catRender()}
     function catClose(){catLbClose();catM.style.display='none';catSel()}
     function catFt(f){catF[f]=catF[f]?0:1;document.getElementById('f'+f).classList.toggle('on',!!catF[f]);catRender()}
@@ -3498,6 +3573,7 @@
         if(!catalog.panels[k])return;
         panelType.value=k;
         if(lk&&catalog.louvers[lk])louverWidth.value=lk;
+        syncSearchableSelect('panelType'); syncSearchableSelect('louverWidth');
         catClose();
     }
     function catSeries(){
