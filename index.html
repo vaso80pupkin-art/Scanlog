@@ -71,6 +71,7 @@
         .searchable-select-options { max-height: 230px; overflow-y: auto; margin-top: 6px; }
         .searchable-select-option { padding: 8px 9px; border-radius: 5px; color: var(--text-main); font-size: 13px; cursor: pointer; }
         .searchable-select-option:hover, .searchable-select-option.selected, .searchable-select-option.keyboard-active { background: var(--glow); color: var(--accent); }
+        .searchable-select-match { background: var(--accent); color: var(--bg-dark); border-radius: 3px; padding: 0 2px; font-weight: 700; }
         .searchable-select-empty { padding: 8px 9px; color: var(--text-muted); font-size: 12px; }
         .stats-bar { background: var(--bg-dark); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; justify-content: space-between; gap: 10px; font-size: 11px; margin-bottom: 8px; flex-wrap: wrap; box-shadow: inset 0 2px 5px var(--shadow); }
         .stats-bar b { color: var(--accent); font-size: 13px; }
@@ -1729,7 +1730,7 @@
         matches.forEach(option => {
             const item = document.createElement('div');
             item.className = 'searchable-select-option' + (option.value === selected ? ' selected' : '');
-            item.textContent = option.textContent;
+            appendSearchableHighlight(item, option.textContent, query);
             item.dataset.value = option.value;
             item.addEventListener('click', () => chooseSearchableOption(id, option.value));
             cfg.options.appendChild(item);
@@ -1737,6 +1738,28 @@
     }
     function filterSearchableSelect(id) {
         renderSearchableSelectOptions(id);
+    }
+    function appendSearchableHighlight(container, text, query) {
+        const source = String(text || '');
+        const search = String(query || '').trim();
+        if (!search) {
+            container.appendChild(document.createTextNode(source));
+            return;
+        }
+        const sourceLower = source.toLocaleLowerCase('ru-RU');
+        const searchLower = search.toLocaleLowerCase('ru-RU');
+        let start = 0;
+        let matchIndex = sourceLower.indexOf(searchLower, start);
+        while (matchIndex !== -1) {
+            if (matchIndex > start) container.appendChild(document.createTextNode(source.slice(start, matchIndex)));
+            const mark = document.createElement('mark');
+            mark.className = 'searchable-select-match';
+            mark.textContent = source.slice(matchIndex, matchIndex + search.length);
+            container.appendChild(mark);
+            start = matchIndex + search.length;
+            matchIndex = sourceLower.indexOf(searchLower, start);
+        }
+        if (start < source.length) container.appendChild(document.createTextNode(source.slice(start)));
     }
     function moveSearchableSelection(id, direction) {
         const cfg = searchableSelectConfig(id);
