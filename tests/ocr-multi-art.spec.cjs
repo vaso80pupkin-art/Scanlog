@@ -90,6 +90,30 @@ test('создаёт поля по артикулам даже без найде
   expect(result.secondCount).toBe(2);
 });
 
+test('позволяет вручную назначить артикул отдельной зоне', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    pages = [{ label: 1 }];
+    currentPageIndex = 0;
+    zones = [{ id: 'manual-art-zone', type: 'panel', panelArt: 'K01-53N', louverArt: null, x: 10, y: 10, w: 100, h: 100, realWidth: 1000, realHeight: 2000, qty: 1, pg: 0, auto: 1 }];
+    renderList();
+    const select = document.querySelector('.zone-material-select');
+    const hasTarget = Array.from(select.options).some(option => option.value === 'K01-194N');
+    changeZoneArticle(0, 'K01-194N');
+    img = document.createElement('canvas');
+    img.width = 1000;
+    img.height = 1000;
+    img.src = 'data:image/png;base64,test-manual-article';
+    pdfTexts = [{ s: 'Панель: K01-53N', x: 40, y: 720, w: 220, h: 16, ocr: 0 }];
+    detectPanelRects = () => [{ x: 20, y: 20, w: 100, h: 100 }];
+    const rerun = await autoDetectPanels({ internal: true, silent: true });
+    return { hasTarget, rerun, zone: { panelArt: zones[0].panelArt, louverArt: zones[0].louverArt, articleManual: zones[0].articleManual } };
+  });
+  expect(result.hasTarget).toBeTruthy();
+  expect(result.rerun).toMatchObject({ updated: 1 });
+  expect(result.zone).toEqual({ panelArt: 'K01-194N', louverArt: null, articleManual: 1 });
+});
+
 test('при перелистывании список зон показывает только текущую страницу', async ({ page }) => {
   await page.goto('/');
   const result = await page.evaluate(() => {
@@ -101,15 +125,15 @@ test('при перелистывании список зон показывае
     ];
     renderList();
     const first = document.getElementById('zonesList').textContent;
+    const firstArticles = Array.from(document.querySelectorAll('.zone-article')).map(el => el.textContent);
     currentPageIndex = 1;
     renderList();
     const second = document.getElementById('zonesList').textContent;
-    return { first, second };
+    const secondArticles = Array.from(document.querySelectorAll('.zone-article')).map(el => el.textContent);
+    return { first, second, firstArticles, secondArticles };
   });
-  expect(result.first).toContain('K01-127X');
-  expect(result.first).not.toContain('K01-17N');
-  expect(result.second).toContain('K01-17N');
-  expect(result.second).not.toContain('K01-127X');
+  expect(result.firstArticles).toEqual(['K01-127X']);
+  expect(result.secondArticles).toEqual(['K01-17N']);
 });
 
 test('итоговый расчёт разделяет материалы по артикулам', async ({ page }) => {

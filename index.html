@@ -85,6 +85,7 @@
         .zone-article { color: var(--text-main); font-size: 11px; font-weight: 700; overflow-wrap: anywhere; }
         .zone-dimensions { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
         .dim-input { width: 55px !important; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); text-align: center; padding: 4px; border-radius: 4px; font-size: 16px; }
+        .zone-material-select { width: 100%; max-width: 230px; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); border-radius: 4px; padding: 3px 4px; font-size: 11px; }
         .zone-controls { display: flex; align-items: center; gap: 6px; }
         .zone-controls input { width: 40px; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); text-align: center; padding: 4px; border-radius: 4px; font-size: 16px;}
         .btn-icon { background: transparent; border: none; cursor: pointer; font-size: 13px; padding: 4px; color: var(--danger); opacity: 0.7; }
@@ -1001,7 +1002,8 @@
             pg: Math.max(0, Math.round(toNum(z.pg, 0))),
             auto: z.auto ? 1 : 0,
             materialOnly: z.materialOnly ? 1 : 0,
-            needsManualGeometry: z.needsManualGeometry ? 1 : 0
+            needsManualGeometry: z.needsManualGeometry ? 1 : 0,
+            articleManual: z.articleManual ? 1 : 0
         };
         if (isPoly) zone.points = pts;
         // Артикулы (новое): сохраняем, если валидные
@@ -2715,6 +2717,33 @@
         const art = z.type === 'louver' ? z.louverArt : z.panelArt;
         return art ? `<span class="zone-article" title="Артикул">${String(art).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))}</span>` : '';
     }
+    function zoneMaterialOptions(z) {
+        const isLouver = z.type === 'louver';
+        const source = isLouver ? catalog.louvers : catalog.panels;
+        const selected = isLouver ? z.louverArt : z.panelArt;
+        const options = new Map();
+        Object.entries(source).forEach(([art, item]) => options.set(art, item.name || art));
+        readStamp().materials.filter(m => m.type === z.type).forEach(m => {
+            if (m.art && !options.has(m.art)) options.set(m.art, `${z.type === 'louver' ? 'Лувер' : 'Панель'} ${m.art} (из штампа)`);
+        });
+        if (selected && !options.has(selected)) options.set(selected, `${selected} (текущий артикул)`);
+        return Array.from(options, ([art, label]) => `<option value="${esc(art)}" ${art === selected ? 'selected' : ''}>${esc(label)}</option>`).join('');
+    }
+    function changeZoneArticle(i, value) {
+        const z = zones[i];
+        if (!z) return;
+        pushHistory();
+        const art = String(value || '').trim();
+        if (z.type === 'louver') {
+            z.louverArt = art || null;
+            z.panelArt = null;
+        } else {
+            z.panelArt = art || null;
+            z.louverArt = null;
+        }
+        z.articleManual = art ? 1 : 0;
+        redrawCanvas(); renderList(); calculate(); scheduleSave();
+    }
     function renderList() {
         const list = document.getElementById('zonesList');
         const visibleZones = zones.map((z, i) => ({ z, i })).filter(item => isZoneOnCurrentPage(item.z));
@@ -2740,8 +2769,12 @@
                         ${z.auto ? '<i class="fas fa-wand-magic-sparkles" style="font-size:10px; color:var(--text-muted);" title="Распознано автоматически: при повторном распознавании обновится, правки сохранятся"></i>' : ''}
                         ${z.needsManualGeometry ? '<i class="fas fa-draw-polygon" style="font-size:10px; color:var(--warning, #f59e0b);" title="Контур не найден — обведите зону вручную и укажите размеры"></i>' : ''}
                         ${z.materialOnly && !z.needsManualGeometry ? '<i class="fas fa-triangle-exclamation" style="font-size:10px; color:var(--warning, #f59e0b);" title="Размеры скопированы из найденного контура — проверьте их вручную"></i>' : ''}
+                        ${z.articleManual ? '<i class="fas fa-hand-pointer" style="font-size:10px; color:var(--accent);" title="Артикул назначен вручную и сохранится при повторном распознавании"></i>' : ''}
                     </div>
                     <div style="margin-bottom:4px;">${zoneArticle(z)}</div>
+                    <select class="zone-material-select" onchange="changeZoneArticle(${i}, this.value); event.stopPropagation();" onclick="event.stopPropagation()" title="Артикул зоны">
+                        ${zoneMaterialOptions(z)}
+                    </select>
                     <div class="zone-dimensions">
                         <input type="number" class="dim-input" value="${z.realWidth}" onchange="changeDimension(${i}, 'realWidth', this.value)" onclick="event.stopPropagation()" title="Ширина, мм">
                         <span style="font-size: 11px; color: var(--text-muted);">×</span>
@@ -3566,6 +3599,7 @@
             const materialForCandidate = index => materials[Math.min(index, materials.length - 1)];
             const applyAutoMaterial = (zone, material) => {
                 if (!zone || !material) return;
+                if (zone.articleManual) return;
                 if (material.type === 'louver') {
                     zone.type = 'louver';
                     zone.louverArt = material.art;
