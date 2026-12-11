@@ -159,6 +159,75 @@ test('разделяет многоугольные панели и лувера
   expect(result.area).toBeCloseTo(2.81, 2);
 });
 
+test('повторное распознавание сохраняет ручной артикул, размеры и количество без дублирования', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    img = document.createElement('canvas');
+    img.width = 1200;
+    img.height = 900;
+    img.src = 'data:image/png;base64,test-rerun-manual-edits';
+    pages = [{ label: 1, dataUrl: img.src, w: 1200, h: 900, texts: [] }];
+    currentPageIndex = 0;
+    zones = [{
+      id: 'auto-edited-zone', type: 'panel', panelArt: 'H006-H', louverArt: null,
+      x: 40, y: 50, w: 200, h: 300, realWidth: 777, realHeight: 888,
+      qty: 3, pg: 0, auto: 1, articleManual: 1, sizeManual: 1,
+      dimensionSource: 'manual', dimensionsAuto: 0
+    }];
+    pdfTexts = [{ s: 'Панель: K01-127X', x: 40, y: 720, w: 220, h: 16, ocr: 0 }];
+    detectPanelRects = () => [{ x: 120, y: 140, w: 260, h: 360 }];
+    await autoDetectPanels({ internal: true, silent: true });
+    const afterFirst = zones.map(z => ({ ...z }));
+    await autoDetectPanels({ internal: true, silent: true });
+    const afterSecond = zones.map(z => ({ ...z }));
+    return { afterFirst, afterSecond };
+  });
+  for (const snapshot of [result.afterFirst, result.afterSecond]) {
+    expect(snapshot).toHaveLength(1);
+    expect(snapshot[0]).toMatchObject({
+      panelArt: 'H006-H',
+      articleManual: 1,
+      realWidth: 777,
+      realHeight: 888,
+      sizeManual: 1,
+      qty: 3,
+      x: 120,
+      y: 140,
+      w: 260,
+      h: 360
+    });
+  }
+  expect(result.afterSecond[0].id).toBe(result.afterFirst[0].id);
+});
+
+test('распознавание текущей страницы не изменяет ручную зону другой страницы', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  const result = await page.evaluate(async () => {
+    img = document.createElement('canvas');
+    img.width = 1000;
+    img.height = 1000;
+    img.src = 'data:image/png;base64,test-rerun-pages';
+    pages = [
+      { label: 1, dataUrl: img.src, w: 1000, h: 1000, texts: [] },
+      { label: 2, dataUrl: img.src, w: 1000, h: 1000, texts: [], geometryRects: [{ x: 200, y: 220, w: 300, h: 400 }], geometryVersion: 1 }
+    ];
+    currentPageIndex = 1;
+    zones = [
+      { id: 'manual-page-1', type: 'panel', panelArt: 'H006-H', x: 10, y: 20, w: 100, h: 120, realWidth: 111, realHeight: 222, qty: 4, pg: 0, auto: 0 },
+      { id: 'auto-page-2', type: 'panel', panelArt: 'K01-127X', x: 30, y: 40, w: 100, h: 120, realWidth: 0, realHeight: 0, qty: 1, pg: 1, auto: 1 }
+    ];
+    pdfTexts = [{ s: 'Панель: K01-127X', x: 40, y: 720, w: 220, h: 16, ocr: 0 }];
+    detectPanelRects = () => [{ x: 200, y: 220, w: 300, h: 400 }];
+    await autoDetectPanels({ internal: true, silent: true });
+    return { manual: zones.find(z => z.id === 'manual-page-1'), auto: zones.find(z => Number(z.pg) === 1), count: zones.length };
+  });
+  expect(result.count).toBe(2);
+  expect(result.manual).toMatchObject({ id: 'manual-page-1', pg: 0, x: 10, y: 20, w: 100, h: 120, realWidth: 111, realHeight: 222, qty: 4 });
+  expect(result.auto).toMatchObject({ pg: 1, x: 200, y: 220, w: 300, h: 400, auto: 1 });
+});
+
 test('назначает разные артикулы найденным областям и сохраняет их в зонах', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());

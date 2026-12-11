@@ -4162,7 +4162,15 @@
                     const v = iouRect({ x: z.x, y: z.y, w: z.w, h: z.h }, r);
                     if (v > bestIou) { bestIou = v; best = i; }
                 });
-                if (best >= 0 && bestIou >= 0.5) {
+                const bestCandidate = best >= 0 ? candidates[best] : null;
+                const previousCenter = { x: z.x + z.w / 2, y: z.y + z.h / 2 };
+                const candidateCenter = bestCandidate ? { x: bestCandidate.x + bestCandidate.w / 2, y: bestCandidate.y + bestCandidate.h / 2 } : null;
+                const centerDistance = bestCandidate && candidateCenter
+                    ? Math.hypot(candidateCenter.x - previousCenter.x, candidateCenter.y - previousCenter.y)
+                    : Infinity;
+                const matchingDiagonal = bestCandidate ? Math.hypot(Math.max(z.w, bestCandidate.w), Math.max(z.h, bestCandidate.h)) : 0;
+                const sameCountFallback = candidates.length === prevAuto.length && centerDistance <= matchingDiagonal * 1.25;
+                if (best >= 0 && (bestIou >= 0.5 || sameCountFallback)) {
                     usedCandidates.add(best);
                     const r = candidates[best];
                     z.x = r.x; z.y = r.y; z.w = r.w; z.h = r.h;
