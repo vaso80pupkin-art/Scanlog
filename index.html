@@ -86,6 +86,12 @@
         .zone-dimensions { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
         .dim-input { width: 55px !important; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); text-align: center; padding: 4px; border-radius: 4px; font-size: 16px; }
         .zone-material-select { width: 100%; max-width: 230px; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); border-radius: 4px; padding: 3px 4px; font-size: 11px; }
+        .zone-material-picker { width: 100%; max-width: 230px; margin-bottom: 4px; }
+        .zone-material-picker .searchable-select-trigger { padding: 3px 6px; min-height: 24px; border-radius: 4px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .zone-material-picker .searchable-select-menu { top: calc(100% + 3px); padding: 4px; }
+        .zone-material-picker .searchable-select-options { max-height: 180px; }
+        .zone-material-picker .searchable-select-option { padding: 6px 7px; font-size: 11px; }
+        .zone-material-picker .searchable-select-search { padding: 6px 7px; font-size: 11px; }
         .zone-controls { display: flex; align-items: center; gap: 6px; }
         .zone-controls input { width: 40px; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); text-align: center; padding: 4px; border-radius: 4px; font-size: 16px;}
         .btn-icon { background: transparent; border: none; cursor: pointer; font-size: 13px; padding: 4px; color: var(--danger); opacity: 0.7; }
@@ -3072,9 +3078,14 @@
                         ${z.dimensionsAuto ? '<i class="fas fa-ruler-combined" style="font-size:10px; color:var(--accent);" title="Размеры распознаны рядом с зоной из чертежа"></i>' : ''}
                     </div>
                     <div style="margin-bottom:4px;">${zoneArticle(z)}</div>
-                    <select class="zone-material-select" onchange="changeZoneArticle(${i}, this.value); event.stopPropagation();" onclick="event.stopPropagation()" title="Артикул зоны">
-                        ${zoneMaterialOptions(z)}
-                    </select>
+                    <div class="searchable-select zone-material-picker" id="zoneArticle${i}Picker" onclick="event.stopPropagation()" title="Поиск и назначение артикула зоны">
+                        <select id="zoneArticle${i}" class="searchable-select-native zone-material-select" onchange="changeZoneArticle(${i}, this.value); event.stopPropagation();"></select>
+                        <button type="button" class="searchable-select-trigger" id="zoneArticle${i}Trigger" onclick="toggleSearchableSelect('zoneArticle${i}'); event.stopPropagation();">Выберите артикул</button>
+                        <div class="searchable-select-menu">
+                            <input type="search" class="searchable-select-search" id="zoneArticle${i}Search" placeholder="Поиск по артикулу или названию" autocomplete="off" oninput="filterSearchableSelect('zoneArticle${i}')" onkeydown="handleSearchableKeydown('zoneArticle${i}', event)">
+                            <div class="searchable-select-options" id="zoneArticle${i}Options"></div>
+                        </div>
+                    </div>
                     <div class="zone-dimensions">
                         <input type="number" class="dim-input" value="${z.realWidth}" onchange="changeDimension(${i}, 'realWidth', this.value)" onclick="event.stopPropagation()" title="Ширина, мм">
                         <span style="font-size: 11px; color: var(--text-muted);">×</span>
@@ -3090,6 +3101,12 @@
                 </div>
             </div>
         `).join('');
+        visibleZones.forEach(({ z, i }) => {
+            const select = document.getElementById('zoneArticle' + i);
+            if (!select) return;
+            select.innerHTML = zoneMaterialOptions(z);
+            syncSearchableSelect('zoneArticle' + i);
+        });
         updateStats();
     }
     function setListHover(id) {

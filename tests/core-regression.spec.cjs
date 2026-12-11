@@ -90,6 +90,26 @@ test.describe('Регрессии состояния проекта', () => {
     expect(result.modal).toBe('block');
   });
 
+  test('поиск артикула работает внутри списка распознанной панели', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      pages = [{ label: 1 }];
+      currentPageIndex = 0;
+      zones = [{ id: 'search-zone', type: 'panel', panelArt: 'K01-53N', louverArt: null, x: 10, y: 10, w: 100, h: 100, realWidth: 1000, realHeight: 2000, pg: 0 }];
+      renderList();
+      toggleSearchableSelect('zoneArticle0');
+      const search = document.getElementById('zoneArticle0Search');
+      search.value = 'H091';
+      filterSearchableSelect('zoneArticle0');
+      const visible = [...document.querySelectorAll('#zoneArticle0Options .searchable-select-option')].map(item => item.textContent);
+      chooseSearchableOption('zoneArticle0', 'H091-Y');
+      return { visible, selected: zones[0].panelArt, pickerOpen: document.getElementById('zoneArticle0Picker')?.classList.contains('open') };
+    });
+    expect(result.visible.some(text => text.includes('H091-Y'))).toBe(true);
+    expect(result.selected).toBe('H091-Y');
+    expect(result.pickerOpen).toBe(false);
+  });
+
   test('ручная цена основной строки сохраняется после пересчёта', async ({ page }) => {
     await openApp(page);
     await page.evaluate(() => {
