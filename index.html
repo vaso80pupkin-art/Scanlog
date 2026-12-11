@@ -95,7 +95,7 @@
         .learning-status { font-size: 11px; color: var(--text-muted); white-space: nowrap; padding: 0 4px; align-self: center; }
         .canvas-container { flex-grow: 1; position: relative; display: flex; justify-content: center; align-items: center; overflow: hidden; padding: 20px; background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 20px 20px; }
         .theme-brand .canvas-container { background-color: var(--bg-dark); background-image: var(--brand-logo-bg), radial-gradient(var(--border) 1px, transparent 1px); background-size: 60% auto, 20px 20px; background-position: center center, top left; background-repeat: no-repeat, repeat; }
-        .floating-tools-wrapper { position: absolute; top: 20px; left: 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; z-index: 30; cursor: grab; touch-action: none; user-select: none; }
+        .floating-tools-wrapper { position: absolute; top: 20px; left: 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; z-index: 30; cursor: grab; touch-action: none; user-select: none; transform: scale(var(--tool-panel-scale, 1)); transform-origin: top left; }
         .floating-tools-wrapper.dragging { cursor: grabbing; }
         .floating-tools { background: rgba(28, 31, 38, 0.9); border: 1px solid var(--border); padding: 6px; border-radius: 10px; display: flex; flex-direction: row; gap: 6px; box-shadow: 0 5px 20px var(--shadow); backdrop-filter: blur(10px); }
         .theme-light .floating-tools, .theme-brand .floating-tools { background: rgba(255, 255, 255, 0.95); }
@@ -167,6 +167,10 @@
         .theme-switcher { margin-top: auto; padding: 15px 20px; border-top: 1px solid var(--border); background: var(--bg-dark); }
         .theme-switcher label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; margin-bottom: 10px; display: block; }
         .theme-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+        .tool-panel-scale { margin-top: 15px; }
+        .tool-panel-scale label { text-transform: none; margin-bottom: 6px; }
+        .tool-panel-scale-value { color: var(--accent); font-weight: 700; }
+        .tool-panel-scale input[type="range"] { width: 100%; height: 20px; padding: 0; accent-color: var(--accent); cursor: pointer; }
         .t-btn { width: 24px; height: 24px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
         .t-btn:hover { transform: scale(1.1); }
         .t-btn.active { border-color: var(--text-main); box-shadow: 0 0 10px var(--text-main); }
@@ -376,6 +380,10 @@
                     <div class="t-btn b5" onclick="setTheme('theme-golden', this)" title="Золото (Golden)"></div>
                     <div class="t-btn b6" onclick="setTheme('theme-brand', this)" title="Фирменная (FORONE)"></div>
                 </div>
+                <div class="tool-panel-scale">
+                    <label for="toolPanelScale">Масштаб панели инструментов: <span class="tool-panel-scale-value" id="toolPanelScaleValue">100%</span></label>
+                    <input type="range" id="toolPanelScale" min="60" max="140" value="100" step="5" oninput="setToolPanelScale(this.value)">
+                </div>
             </div>
         </div>
 
@@ -570,7 +578,34 @@
             if (savedTheme === 'theme-golden') btns[4].classList.add('active');
             if (savedTheme === 'theme-brand') btns[5].classList.add('active');
         }
+        restoreToolPanelScale();
     });
+
+    function applyToolPanelScale(scale, save = true) {
+        const next = Math.max(TOOL_PANEL_SCALE_MIN, Math.min(TOOL_PANEL_SCALE_MAX, Number(scale)));
+        if (!Number.isFinite(next)) return;
+        toolPanelScale = next;
+        const wrapper = document.querySelector('.floating-tools-wrapper');
+        if (wrapper) wrapper.style.setProperty('--tool-panel-scale', String(next));
+        const slider = document.getElementById('toolPanelScale');
+        if (slider) slider.value = String(Math.round(next * 100));
+        const value = document.getElementById('toolPanelScaleValue');
+        if (value) value.textContent = Math.round(next * 100) + '%';
+        if (save) {
+            try { localStorage.setItem(TOOL_PANEL_SCALE_STORAGE_KEY, String(next)); } catch (_) {}
+        }
+    }
+    function setToolPanelScale(percent) {
+        applyToolPanelScale(Number(percent) / 100);
+    }
+    function restoreToolPanelScale() {
+        let saved = 1;
+        try {
+            const value = parseFloat(localStorage.getItem(TOOL_PANEL_SCALE_STORAGE_KEY));
+            if (Number.isFinite(value)) saved = value;
+        } catch (_) {}
+        applyToolPanelScale(saved, false);
+    }
 
     /* ============ КАТАЛОГ ============ */
     const catalog = {
@@ -712,7 +747,10 @@
     let pendingZone = null, editingZoneId = null, hoveredZoneId = null;
     let currentWastePercent = 10;
     let currentZoom = 1.0;
+    let toolPanelScale = 1.0;
     const MIN_ZOOM = 0.1, MAX_ZOOM = 10.0;
+    const TOOL_PANEL_SCALE_MIN = 0.6, TOOL_PANEL_SCALE_MAX = 1.4;
+    const TOOL_PANEL_SCALE_STORAGE_KEY = 'forone_tool_panel_scale';
     const DEFAULT_LOAD_ZOOM = 0.92;
     const ZOOM_STORAGE_KEY = 'forone_zoom_preference';
     let zoomSaveTimeout = null;
@@ -979,7 +1017,7 @@
         status.style.color = isError ? 'var(--danger)' : 'var(--text-muted)';
     }
     function getLearningSettings() {
-        const settings = { zoom: currentZoom, toolPanelPosition: null };
+        const settings = { zoom: currentZoom, toolPanelScale, toolPanelPosition: null };
         try {
             const position = JSON.parse(localStorage.getItem('forone_tool_panel_position') || 'null');
             if (position && Number.isFinite(position.left) && Number.isFinite(position.top)) {
@@ -994,9 +1032,11 @@
     function sanitizeLearningSettings(settings) {
         if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return null;
         const zoom = parseFloat(settings.zoom);
+        const toolPanelScale = parseFloat(settings.toolPanelScale);
         const position = settings.toolPanelPosition;
         const result = {};
         if (Number.isFinite(zoom) && zoom >= MIN_ZOOM && zoom <= MAX_ZOOM) result.zoom = zoom;
+        if (Number.isFinite(toolPanelScale) && toolPanelScale >= TOOL_PANEL_SCALE_MIN && toolPanelScale <= TOOL_PANEL_SCALE_MAX) result.toolPanelScale = toolPanelScale;
         if (position && typeof position === 'object' && Number.isFinite(parseFloat(position.left)) && Number.isFinite(parseFloat(position.top))) {
             result.toolPanelPosition = {
                 left: Math.round(parseFloat(position.left)),
@@ -1009,6 +1049,7 @@
         const next = sanitizeLearningSettings(settings);
         if (!next) return false;
         if (Number.isFinite(next.zoom)) applyZoom(next.zoom);
+        if (Number.isFinite(next.toolPanelScale)) applyToolPanelScale(next.toolPanelScale);
         if (next.toolPanelPosition) {
             try {
                 localStorage.setItem('forone_tool_panel_position', JSON.stringify(next.toolPanelPosition));
@@ -1441,8 +1482,9 @@
         if (container.clientWidth === 0 || container.clientHeight === 0) {
             return { left: Math.max(8, left), top: Math.max(8, top) };
         }
-        const maxLeft = Math.max(0, container.clientWidth - wrapper.offsetWidth - 8);
-        const maxTop = Math.max(0, container.clientHeight - wrapper.offsetHeight - 8);
+        const panelRect = wrapper.getBoundingClientRect();
+        const maxLeft = Math.max(0, container.clientWidth - panelRect.width - 8);
+        const maxTop = Math.max(0, container.clientHeight - panelRect.height - 8);
         return {
             left: Math.max(8, Math.min(maxLeft, left)),
             top: Math.max(8, Math.min(maxTop, top))
