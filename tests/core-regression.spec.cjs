@@ -64,6 +64,32 @@ test.describe('Регрессии состояния проекта', () => {
     expect(result.diagonalCount).toBe(0);
   });
 
+  test('Intelligent Scissors создаёт полигон и требует ручных размеров', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      setTool('intelligentScissors');
+      handleScissorsClick({ x: 100, y: 100 });
+      handleScissorsClick({ x: 300, y: 100 });
+      handleScissorsClick({ x: 300, y: 260 });
+      handleScissorsClick({ x: 100, y: 260 });
+      finishScissors();
+      return {
+        active: currentTool,
+        button: document.getElementById('btnIntelligentScissors').getAttribute('aria-pressed'),
+        points: pendingZone && pendingZone.points ? pendingZone.points.length : 0,
+        isPoly: Boolean(pendingZone && pendingZone.isPoly),
+        manual: pendingZone && pendingZone.needsManualGeometry,
+        modal: document.getElementById('modalOverlay').style.display
+      };
+    });
+    expect(result.active).toBe('intelligentScissors');
+    expect(result.button).toBe('true');
+    expect(result.points).toBeGreaterThanOrEqual(4);
+    expect(result.isPoly).toBe(true);
+    expect(result.manual).toBe(1);
+    expect(result.modal).toBe('block');
+  });
+
   test('ручная цена основной строки сохраняется после пересчёта', async ({ page }) => {
     await openApp(page);
     await page.evaluate(() => {

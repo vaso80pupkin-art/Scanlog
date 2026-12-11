@@ -119,6 +119,7 @@
         .tool-panel-scale-toggle:hover { color: var(--accent); }
         .floating-tools .tool-btn { width: 36px; height: 36px; border-radius: 7px; display: flex; flex-direction: column; gap: 3px; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; font-size: 8px; font-weight: 600; color: var(--text-main); cursor: pointer; white-space: nowrap; }
         .floating-tools #btnAutoContour { width: 54px; }
+        .floating-tools #btnIntelligentScissors { width: 62px; }
         .floating-tools .tool-btn:hover { background: var(--bg-input); }
         .floating-tools .tool-btn.active { background: var(--glow); border-color: var(--accent); color: var(--accent); }
         .floating-tools .tool-btn i { font-size: 15px; }
@@ -237,6 +238,7 @@
             .floating-tools { padding: 4px; gap: 4px; }
             .floating-tools .tool-btn { width: 30px; height: 30px; font-size: 7px; }
             .floating-tools #btnAutoContour { width: 44px; }
+            .floating-tools #btnIntelligentScissors { width: 52px; }
             .floating-tools .tool-btn i { font-size: 12px; }
             .floating-louver-settings { width: 160px; padding: 6px; }
             .zoom-controls { bottom: 10px; right: 10px; padding: 8px 12px; flex-direction: row; }
@@ -449,6 +451,7 @@
                     <div class="floating-tools">
                         <button type="button" class="tool-panel-scale-toggle" id="toolPanelScaleToggle" onclick="toggleToolPanelScaleControl()" aria-expanded="false" aria-controls="toolPanelScaleControl" aria-label="Показать масштаб панели" title="Показать масштаб панели">▾</button>
                         <div class="tool-btn" id="btnAutoContour" role="button" tabindex="0" aria-pressed="false" onclick="setTool('autoContour')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('autoContour')}" title="Автоконтур — приблизительно обведите сложную область"><i class="fas fa-wand-magic-sparkles"></i><span>Автоконтур</span></div>
+                        <div class="tool-btn" id="btnIntelligentScissors" role="button" tabindex="0" aria-pressed="false" onclick="setTool('intelligentScissors')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('intelligentScissors')}" title="Intelligent Scissors — точное уточнение контура по границам изображения"><i class="fas fa-scissors"></i><span>Точные ножницы</span></div>
                         <div class="tool-btn active" id="btnPanel" role="button" tabindex="0" aria-pressed="true" onclick="setTool('panel')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('panel')}" title="Панель"><i class="fas fa-square"></i><span>Панель</span></div>
                         <div class="tool-btn" id="btnPoly" role="button" tabindex="0" aria-pressed="false" onclick="setTool('custom')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('custom')}" title="Лассо"><i class="fas fa-draw-polygon"></i><span>Лассо</span></div>
                         <div class="tool-btn" id="btnLouver" role="button" tabindex="0" aria-pressed="false" onclick="setTool('louver')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('louver')}" title="Лувер"><i class="fas fa-bars"></i><span>Лувер</span></div>
@@ -798,6 +801,10 @@
     let startX = 0, startY = 0, currentX = 0, currentY = 0;
     let isDrawingPoly = false;
     let polyPoints = [];
+    let isDrawingScissors = false;
+    let scissorsAnchors = [];
+    let scissorsPath = [];
+    let scissorsImageData = null;
     let isResizing = false;
     let resizeHandle = null, resizingZone = null;
     let historyPushedThisAction = false;
@@ -1917,7 +1924,7 @@
             b.classList.remove('active');
             b.setAttribute('aria-pressed', 'false');
         });
-        const map = { autoContour: 'btnAutoContour', panel: 'btnPanel', custom: 'btnPoly', louver: 'btnLouver', move: 'btnMove' };
+        const map = { autoContour: 'btnAutoContour', intelligentScissors: 'btnIntelligentScissors', panel: 'btnPanel', custom: 'btnPoly', louver: 'btnLouver', move: 'btnMove' };
         const btn = document.getElementById(map[tool]);
         if (btn) { btn.classList.add('active'); btn.setAttribute('aria-pressed', 'true'); }
         const louverSettings = document.getElementById('louverSettings');
@@ -1943,6 +1950,7 @@
     function pagesCounted() { return pages.filter((p, i) => zones.some(z => zonePageIndex(z) === i)).length; }
     function resetPageInteraction() {
         isDrawingRect = false; isDrawingPoly = false; polyPoints = [];
+        isDrawingScissors = false; scissorsAnchors = []; scissorsPath = []; scissorsImageData = null;
         isResizing = false; resizingZone = null; isMovingZone = false; movingZone = null;
         isPanning = false; pendingZone = null; editingZoneId = null; hoveredZoneId = null;
         activePointers.clear(); isPinching = false;
@@ -2366,6 +2374,95 @@
         }
         return inside;
     }
+    function scissorsPrepareImage() {
+        const imageWidth = img.naturalWidth || img.width, imageHeight = img.naturalHeight || img.height;
+        if (!(imageWidth > 0) || !(imageHeight > 0)) return null;
+        if (scissorsImageData && scissorsImageData.width === imageWidth && scissorsImageData.height === imageHeight) return scissorsImageData;
+        const imageCanvas = document.createElement('canvas');
+        imageCanvas.width = imageWidth; imageCanvas.height = imageHeight;
+        const imageCtx = imageCanvas.getContext('2d', { willReadFrequently: true });
+        imageCtx.drawImage(img, 0, 0);
+        scissorsImageData = { width: imageWidth, height: imageHeight, data: imageCtx.getImageData(0, 0, imageWidth, imageHeight).data };
+        return scissorsImageData;
+    }
+    function scissorsPixelGradient(image, x, y) {
+        const px = Math.max(0, Math.min(image.width - 1, Math.round(x)));
+        const py = Math.max(0, Math.min(image.height - 1, Math.round(y)));
+        const index = (py * image.width + px) * 4;
+        const right = (py * image.width + Math.min(image.width - 1, px + 1)) * 4;
+        const down = (Math.min(image.height - 1, py + 1) * image.width + px) * 4;
+        const d = image.data;
+        return Math.min(255, Math.abs(d[index] - d[right]) + Math.abs(d[index + 1] - d[right + 1]) + Math.abs(d[index + 2] - d[right + 2]) + Math.abs(d[index] - d[down]) + Math.abs(d[index + 1] - d[down + 1]) + Math.abs(d[index + 2] - d[down + 2]));
+    }
+    function scissorsFindPath(start, end) {
+        const image = scissorsPrepareImage();
+        if (!image) return [start, end];
+        const step = Math.max(2, Math.round(Math.max(image.width, image.height) / 700));
+        const pad = Math.max(36, step * 18);
+        const minX = Math.max(0, Math.floor((Math.min(start.x, end.x) - pad) / step) * step);
+        const minY = Math.max(0, Math.floor((Math.min(start.y, end.y) - pad) / step) * step);
+        const maxX = Math.min(image.width - 1, Math.ceil((Math.max(start.x, end.x) + pad) / step) * step);
+        const maxY = Math.min(image.height - 1, Math.ceil((Math.max(start.y, end.y) + pad) / step) * step);
+        const width = Math.floor((maxX - minX) / step) + 1;
+        const height = Math.floor((maxY - minY) / step) + 1;
+        const total = width * height;
+        if (total > 180000) return [start, end];
+        const toGrid = p => ({ x: Math.max(0, Math.min(width - 1, Math.round((p.x - minX) / step))), y: Math.max(0, Math.min(height - 1, Math.round((p.y - minY) / step))) });
+        const s = toGrid(start), t = toGrid(end), indexOf = (x, y) => y * width + x;
+        const startIndex = indexOf(s.x, s.y), targetIndex = indexOf(t.x, t.y);
+        const distances = new Float64Array(total); distances.fill(Infinity); distances[startIndex] = 0;
+        const previous = new Int32Array(total); previous.fill(-1);
+        const queue = [];
+        const push = item => { queue.push(item); let i = queue.length - 1; while (i) { const p = (i - 1) >> 1; if (queue[p].f <= item.f) break; queue[i] = queue[p]; i = p; } queue[i] = item; };
+        const pop = () => { const first = queue[0], last = queue.pop(); if (queue.length) { let i = 0; while (true) { let c = i * 2 + 1; if (c >= queue.length) break; if (c + 1 < queue.length && queue[c + 1].f < queue[c].f) c++; if (queue[c].f >= last.f) break; queue[i] = queue[c]; i = c; } queue[i] = last; } return first; };
+        const heuristic = (x, y) => Math.hypot(t.x - x, t.y - y);
+        push({ i: startIndex, f: heuristic(s.x, s.y) });
+        const directions = [[-1, -1, Math.SQRT2], [0, -1, 1], [1, -1, Math.SQRT2], [-1, 0, 1], [1, 0, 1], [-1, 1, Math.SQRT2], [0, 1, 1], [1, 1, Math.SQRT2]];
+        while (queue.length) {
+            const current = pop(), cx = current.i % width, cy = Math.floor(current.i / width);
+            if (current.i === targetIndex) break;
+            for (const [dx, dy, length] of directions) {
+                const nx = cx + dx, ny = cy + dy;
+                if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+                const ni = indexOf(nx, ny), gradient = scissorsPixelGradient(image, minX + nx * step, minY + ny * step);
+                const edgeCost = 1 + Math.max(0, 115 - gradient) / 28;
+                const nextDistance = distances[current.i] + edgeCost * length;
+                if (nextDistance >= distances[ni]) continue;
+                distances[ni] = nextDistance; previous[ni] = current.i;
+                push({ i: ni, f: nextDistance + heuristic(nx, ny) });
+            }
+        }
+        if (previous[targetIndex] < 0) return [start, end];
+        const path = []; let cursor = targetIndex;
+        while (cursor >= 0) { path.push({ x: minX + (cursor % width) * step, y: minY + Math.floor(cursor / width) * step }); if (cursor === startIndex) break; cursor = previous[cursor]; }
+        path.reverse(); path[0] = { x: start.x, y: start.y }; path[path.length - 1] = { x: end.x, y: end.y };
+        return path.filter((p, i) => i === 0 || p.x !== path[i - 1].x || p.y !== path[i - 1].y);
+    }
+    function scissorsAppendPath(path) {
+        path.forEach((p, i) => { if (!scissorsPath.length || i > 0 || p.x !== scissorsPath[scissorsPath.length - 1].x || p.y !== scissorsPath[scissorsPath.length - 1].y) scissorsPath.push(p); });
+    }
+    function finishScissors() {
+        if (!isDrawingScissors || scissorsAnchors.length < 3 || scissorsPath.length < 3) return;
+        const closingPath = scissorsFindPath(scissorsAnchors[scissorsAnchors.length - 1], scissorsAnchors[0]);
+        scissorsAppendPath(closingPath);
+        isDrawingScissors = false;
+        const points = scissorsPath.filter((p, i) => i === 0 || Math.hypot(p.x - scissorsPath[i - 1].x, p.y - scissorsPath[i - 1].y) > 2);
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        points.forEach(p => { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); });
+        pendingZone = { id: 'z' + Date.now(), type: 'custom', x: minX, y: minY, w: maxX - minX, h: maxY - minY, realWidth: '', realHeight: '', isPoly: true, points, pg: currentPageIndex, panelArt: document.getElementById('panelType').value, louverArt: null, needsManualGeometry: 1, dimensionSource: 'missing', scissors: 1, contourConfidence: 1 };
+        showModal('', '', false);
+    }
+    function handleScissorsClick(pos) {
+        if (!isDrawingScissors) {
+            isDrawingScissors = true; scissorsAnchors = [pos]; scissorsPath = [pos]; scissorsImageData = null;
+        } else {
+            const first = scissorsAnchors[0];
+            if (Math.hypot(pos.x - first.x, pos.y - first.y) < 30 && scissorsAnchors.length >= 3) { finishScissors(); return; }
+            scissorsAppendPath(scissorsFindPath(scissorsAnchors[scissorsAnchors.length - 1], pos));
+            scissorsAnchors.push(pos);
+        }
+        redrawCanvas();
+    }
     function getZoneHandles(z) {
         if (z.isPoly && z.points) return z.points.map((p, i) => ({ x: p.x, y: p.y, cursor: 'move', dir: 'poly-' + i }));
         if (z.isPoly) return [];
@@ -2422,6 +2519,10 @@
             return;
         }
         const pos = getPos(e);
+        if (currentTool === 'intelligentScissors') {
+            handleScissorsClick(pos);
+            return;
+        }
         if (!isDrawingPoly && !isDrawingRect) {
             for (let z of zones) {
                 if (!isZoneOnCurrentPage(z)) continue;
@@ -2522,7 +2623,7 @@
                 redrawCanvas(); return;
             }
         }
-        if (isDrawingRect || (isDrawingPoly && polyPoints.length > 0)) redrawCanvas();
+        if (isDrawingRect || (isDrawingPoly && polyPoints.length > 0) || isDrawingScissors) redrawCanvas();
     }
     function handlePointerUp(e) {
         if (!img.src) return;
@@ -2690,6 +2791,7 @@
         return { points, confidence };
     }
     function finishPolygon() {
+        if (currentTool === 'intelligentScissors') { finishScissors(); return; }
         if (!isDrawingPoly) return;
         polyPoints = polyPoints.filter((p, i) => i === 0 || Math.hypot(p.x - polyPoints[i - 1].x, p.y - polyPoints[i - 1].y) > 4);
         if (polyPoints.length < 3) return;
@@ -2738,6 +2840,7 @@
         document.getElementById('modalOverlay').style.display = 'none';
         pendingZone = null;
         polyPoints = [];
+        isDrawingScissors = false; scissorsAnchors = []; scissorsPath = []; scissorsImageData = null;
         isDrawingPoly = false; isDrawingRect = false;
         isResizing = false; resizingZone = null; editingZoneId = null; isMovingZone = false;
         redrawCanvas();
@@ -2851,6 +2954,18 @@
                 ctx.beginPath(); ctx.arc(p.x, p.y, i === 0 ? 10 : 5, 0, Math.PI * 2);
                 ctx.fillStyle = i === 0 ? accentColor : '#10b981'; ctx.fill();
                 if (i === 0) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); }
+            });
+        }
+        if (isDrawingScissors && scissorsPath.length > 0) {
+            ctx.beginPath();
+            ctx.moveTo(scissorsPath[0].x, scissorsPath[0].y);
+            scissorsPath.slice(1).forEach(p => ctx.lineTo(p.x, p.y));
+            if (scissorsAnchors.length > 0) ctx.lineTo(currentX, currentY);
+            ctx.strokeStyle = '#f97316'; ctx.lineWidth = Math.max(3, canvasWidth / 450); ctx.setLineDash([10, 6]); ctx.stroke(); ctx.setLineDash([]);
+            scissorsAnchors.forEach((p, i) => {
+                ctx.beginPath(); ctx.arc(p.x, p.y, i === 0 ? 11 : 7, 0, Math.PI * 2);
+                ctx.fillStyle = i === 0 ? '#ef4444' : '#f97316'; ctx.fill();
+                ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
             });
         }
     }
