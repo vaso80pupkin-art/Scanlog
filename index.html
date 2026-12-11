@@ -1807,6 +1807,10 @@
                 alert('Не удалось прочитать файл.');
                 setFileUploadProgress(0, false);
             };
+            reader.onabort = () => {
+                alert('Чтение файла отменено.');
+                setFileUploadProgress(0, false);
+            };
             reader.readAsArrayBuffer(file);
         } else {
             alert('Поддерживается только PDF.');
