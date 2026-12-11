@@ -45,6 +45,26 @@ test('распознаёт локальные размеры рядом с зо�
   expect(result.zones).toEqual([[155, 950, 1], [340, 1225, 1], [999, 999, 0]]);
 });
 
+test('показывает источник и необходимость проверки размеров зоны', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    pages = [{ label: 1 }];
+    currentPageIndex = 0;
+    zones = [
+      { id: 'status-manual', type: 'panel', realWidth: 1000, realHeight: 2000, sizeManual: 1, pg: 0 },
+      { id: 'status-local', type: 'panel', realWidth: 155, realHeight: 950, dimensionsAuto: 1, dimensionSource: 'local', pg: 0 },
+      { id: 'status-geometry', type: 'panel', realWidth: 1000, realHeight: 2000, auto: 1, dimensionSource: 'geometry', pg: 0 },
+      { id: 'status-copied', type: 'panel', realWidth: 1000, realHeight: 2000, materialOnly: 1, dimensionSource: 'copied', pg: 0 },
+      { id: 'status-missing', type: 'panel', realWidth: '', realHeight: '', needsManualGeometry: 1, dimensionSource: 'missing', pg: 0 }
+    ];
+    renderList();
+    return Array.from(document.querySelectorAll('.dimension-status')).map(el => ({ text: el.textContent.trim(), title: el.getAttribute('title') }));
+  });
+  expect(result.map(item => item.text)).toEqual(['вручную', 'из подписи', 'по геометрии', 'скопирован', 'нужно указать']);
+  expect(result[2].title).toContain('проверьте');
+  expect(result[4].title).toContain('укажите ширину и высоту');
+});
+
 test('назначает разные артикулы найденным областям и сохраняет их в зонах', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());

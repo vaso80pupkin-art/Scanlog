@@ -1009,7 +1009,8 @@
             needsManualGeometry: z.needsManualGeometry ? 1 : 0,
             articleManual: z.articleManual ? 1 : 0,
             dimensionsAuto: z.dimensionsAuto ? 1 : 0,
-            sizeManual: z.sizeManual ? 1 : 0
+            sizeManual: z.sizeManual ? 1 : 0,
+            dimensionSource: ['manual', 'local', 'scale', 'geometry', 'copied', 'missing'].includes(z.dimensionSource) ? z.dimensionSource : ''
         };
         if (isPoly) zone.points = pts;
         // Артикулы (новое): сохраняем, если валидные
@@ -2603,6 +2604,8 @@
         }
         pendingZone.realWidth = rw;
         pendingZone.realHeight = rh;
+        pendingZone.sizeManual = 1;
+        pendingZone.dimensionSource = 'manual';
         pushHistory();
         if (editingZoneId) {
             const idx = zones.findIndex(z => z.id === editingZoneId);
@@ -2725,6 +2728,27 @@
         const art = z.type === 'louver' ? z.louverArt : z.panelArt;
         return art ? `<span class="zone-article" title="Артикул">${String(art).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))}</span>` : '';
     }
+    function dimensionStatus(z) {
+        let source = z.dimensionSource;
+        if (!source) {
+            if (z.sizeManual) source = 'manual';
+            else if (z.dimensionsAuto) source = 'local';
+            else if (z.materialOnly) source = 'copied';
+            else if (z.needsManualGeometry) source = 'missing';
+            else if (z.auto) source = 'geometry';
+            else source = 'manual';
+        }
+        const statuses = {
+            manual: { label: 'вручную', color: 'var(--accent)', title: 'Размер задан или исправлен вручную' },
+            local: { label: 'из подписи', color: 'var(--success, #22c55e)', title: 'Размер распознан из локальной подписи на чертеже' },
+            scale: { label: 'по масштабу', color: 'var(--success, #22c55e)', title: 'Размер рассчитан по масштабу, найденному в чертеже' },
+            geometry: { label: 'по геометрии', color: 'var(--warning, #f59e0b)', title: 'Размер приблизительно рассчитан по геометрическому контуру — проверьте' },
+            copied: { label: 'скопирован', color: 'var(--warning, #f59e0b)', title: 'Размер скопирован из другого контура — проверьте вручную' },
+            missing: { label: 'нужно указать', color: 'var(--danger, #ef4444)', title: 'Размер не определён — укажите ширину и высоту вручную' }
+        };
+        const item = statuses[source] || statuses.missing;
+        return `<span class="dimension-status" title="${esc(item.title)}" style="margin-left:6px; font-size:10px; font-weight:600; color:${item.color}; white-space:nowrap;"><i class="fas fa-ruler-combined"></i> ${item.label}</span>`;
+    }
     function zoneMaterialOptions(z) {
         const isLouver = z.type === 'louver';
         const source = isLouver ? catalog.louvers : catalog.panels;
@@ -2788,6 +2812,7 @@
                         <input type="number" class="dim-input" value="${z.realWidth}" onchange="changeDimension(${i}, 'realWidth', this.value)" onclick="event.stopPropagation()" title="Ширина, мм">
                         <span style="font-size: 11px; color: var(--text-muted);">×</span>
                         <input type="number" class="dim-input" value="${z.realHeight}" onchange="changeDimension(${i}, 'realHeight', this.value)" onclick="event.stopPropagation()" title="Высота, мм">
+                        ${dimensionStatus(z)}
                         ${louverBadge(z)}
                     </div>
                 </div>
@@ -2817,7 +2842,7 @@
     function changeQty(i, v) { pushHistory(); zones[i].qty = Math.max(1, parseInt(v) || 1); calculate(); scheduleSave(); }
     function changeDimension(i, field, v) {
         const n = parseFloat(v);
-        if (!isNaN(n) && n > 0) { pushHistory(); zones[i][field] = n; zones[i].sizeManual = 1; zones[i].dimensionsAuto = 0; redrawCanvas(); renderList(); calculate(); scheduleSave(); }
+        if (!isNaN(n) && n > 0) { pushHistory(); zones[i][field] = n; zones[i].sizeManual = 1; zones[i].dimensionsAuto = 0; zones[i].dimensionSource = 'manual'; redrawCanvas(); renderList(); calculate(); scheduleSave(); }
     }
     function deleteZone(i) { pushHistory(); zones.splice(i, 1); redrawCanvas(); renderList(); calculate(); scheduleSave(); }
     function copyZone(i) {
@@ -3518,7 +3543,7 @@
             });
             if (best) {
                 z.realWidth = best.c.width; z.realHeight = best.c.height;
-                z.dimensionsAuto = 1; z.sizeManual = 0;
+                z.dimensionsAuto = 1; z.sizeManual = 0; z.dimensionSource = 'local';
                 used.add(best.index); applied++;
             }
         });
@@ -3647,7 +3672,7 @@
                         y: Math.max(10, Math.round((H - placeholderH) / 2 + i * 24)),
                         w: placeholderW, h: placeholderH,
                         realWidth: '', realHeight: '', isPoly: false, qty: 1,
-                        pg: detectionPageIndex, auto: 1, materialOnly: 1, needsManualGeometry: 1,
+                        pg: detectionPageIndex, auto: 1, materialOnly: 1, needsManualGeometry: 1, dimensionSource: 'missing',
                         panelArt: material.type === 'panel' ? material.art : null,
                         louverArt: material.type === 'louver' ? material.art : null
                     }));
@@ -3749,6 +3774,7 @@
                     realHeight: scale ? snapToText(r.h * scale) : Math.round((r.h / img.height) * wallH0),
                     isPoly: false, qty: 1,
                     pg: detectionPageIndex, auto: 1,
+                    dimensionSource: scale ? 'scale' : 'geometry',
                     panelArt: materialForCandidate(i).type === 'panel' ? materialForCandidate(i).art : null,
                     louverArt: materialForCandidate(i).type === 'louver' ? materialForCandidate(i).art : null
                 });
@@ -3770,6 +3796,7 @@
                         w: template.w, h: template.h,
                         realWidth: template.realWidth, realHeight: template.realHeight,
                         isPoly: false, qty: 1, pg: detectionPageIndex, auto: 1, materialOnly: 1,
+                        dimensionSource: 'copied',
                         panelArt: material.type === 'panel' ? material.art : null,
                         louverArt: material.type === 'louver' ? material.art : null
                     };
