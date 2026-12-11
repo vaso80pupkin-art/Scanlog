@@ -1007,7 +1007,9 @@
             auto: z.auto ? 1 : 0,
             materialOnly: z.materialOnly ? 1 : 0,
             needsManualGeometry: z.needsManualGeometry ? 1 : 0,
-            articleManual: z.articleManual ? 1 : 0
+            articleManual: z.articleManual ? 1 : 0,
+            dimensionsAuto: z.dimensionsAuto ? 1 : 0,
+            sizeManual: z.sizeManual ? 1 : 0
         };
         if (isPoly) zone.points = pts;
         // Артикулы (новое): сохраняем, если валидные
@@ -2776,6 +2778,7 @@
                         ${z.needsManualGeometry ? '<i class="fas fa-draw-polygon" style="font-size:10px; color:var(--warning, #f59e0b);" title="Контур не найден — обведите зону вручную и укажите размеры"></i>' : ''}
                         ${z.materialOnly && !z.needsManualGeometry ? '<i class="fas fa-triangle-exclamation" style="font-size:10px; color:var(--warning, #f59e0b);" title="Размеры скопированы из найденного контура — проверьте их вручную"></i>' : ''}
                         ${z.articleManual ? '<i class="fas fa-hand-pointer" style="font-size:10px; color:var(--accent);" title="Артикул назначен вручную и сохранится при повторном распознавании"></i>' : ''}
+                        ${z.dimensionsAuto ? '<i class="fas fa-ruler-combined" style="font-size:10px; color:var(--accent);" title="Размеры распознаны рядом с зоной из чертежа"></i>' : ''}
                     </div>
                     <div style="margin-bottom:4px;">${zoneArticle(z)}</div>
                     <select class="zone-material-select" onchange="changeZoneArticle(${i}, this.value); event.stopPropagation();" onclick="event.stopPropagation()" title="Артикул зоны">
@@ -2814,7 +2817,7 @@
     function changeQty(i, v) { pushHistory(); zones[i].qty = Math.max(1, parseInt(v) || 1); calculate(); scheduleSave(); }
     function changeDimension(i, field, v) {
         const n = parseFloat(v);
-        if (!isNaN(n) && n > 0) { pushHistory(); zones[i][field] = n; redrawCanvas(); calculate(); scheduleSave(); }
+        if (!isNaN(n) && n > 0) { pushHistory(); zones[i][field] = n; zones[i].sizeManual = 1; zones[i].dimensionsAuto = 0; redrawCanvas(); renderList(); calculate(); scheduleSave(); }
     }
     function deleteZone(i) { pushHistory(); zones.splice(i, 1); redrawCanvas(); renderList(); calculate(); scheduleSave(); }
     function copyZone(i) {
@@ -3434,6 +3437,79 @@
             text: line.items.sort((a, b) => a.x - b.x).map(item => String(item.s).trim()).join(' ')
         }));
     }
+    function parseLocalDimension(text) {
+        const s = String(text || '').replace(/,/g, '.').replace(/\s+/g, ' ');
+        const m = s.match(/(\d{2,5})\s*[×xхХ*]\s*(\d{2,5})/i);
+        if (!m) return null;
+        const width = Number(m[1]), height = Number(m[2]);
+        if (!Number.isFinite(width) || !Number.isFinite(height) || width < 20 || height < 20 || width > 12000 || height > 12000) return null;
+        return { width, height };
+    }
+    function localDimensionCandidates() {
+        const tx = pdfTexts.filter(t => String(t.s || '').trim()).map(t => ({
+            s: String(t.s).trim(), x: toNum(t.x), y: toNum(t.y), w: Math.max(1, toNum(t.w)), h: Math.max(1, toNum(t.h))
+        }));
+        const candidates = [], seen = new Set();
+        const add = (text, items) => {
+            const size = parseLocalDimension(text);
+            if (!size || !items.length) return;
+            const x = Math.min(...items.map(t => t.x)), y = Math.min(...items.map(t => t.y));
+            const right = Math.max(...items.map(t => t.x + t.w)), bottom = Math.max(...items.map(t => t.y + t.h));
+            const key = `${size.width}x${size.height}@${Math.round(x)}@${Math.round(y)}`;
+            if (seen.has(key)) return;
+            seen.add(key);
+            candidates.push({ ...size, x, y, w: right - x, h: bottom - y, text });
+        };
+        tx.forEach(t => add(t.s, [t]));
+        const sorted = tx.slice().sort((a, b) => a.y - b.y || a.x - b.x);
+        const lines = [];
+        sorted.forEach(item => {
+            const last = lines[lines.length - 1];
+            const tolerance = Math.max(8, Math.max(item.h, last ? last.h : 0) * 0.75);
+            if (last && Math.abs(item.y - last.y) <= tolerance) {
+                last.items.push(item); last.y = Math.min(last.y, item.y); last.h = Math.max(last.h, item.h);
+            } else lines.push({ y: item.y, h: item.h, items: [item] });
+        });
+        lines.forEach(line => {
+            const items = line.items.slice().sort((a, b) => a.x - b.x);
+            add(items.map(t => t.s).join(' '), items);
+            for (let i = 0; i < items.length - 1; i++) {
+                const pair = items.slice(i, i + 2);
+                if (pair[1].x - (pair[0].x + pair[0].w) <= 160) add(pair.map(t => t.s).join(' '), pair);
+            }
+        });
+        return candidates;
+    }
+    function applyLocalDimensions(pageIndex) {
+        const candidates = localDimensionCandidates();
+        if (!candidates.length) return 0;
+        const pageZones = zones.filter(z => zonePageIndex(z) === pageIndex && !z.sizeManual);
+        const used = new Set();
+        let applied = 0;
+        const distanceToRect = (cx, cy, r) => {
+            const dx = Math.max(r.x - cx, 0, cx - (r.x + r.w));
+            const dy = Math.max(r.y - cy, 0, cy - (r.y + r.h));
+            return Math.sqrt(dx * dx + dy * dy);
+        };
+        pageZones.forEach(z => {
+            const rect = { x: z.isPoly && z.points?.length ? Math.min(...z.points.map(p => p.x)) : z.x, y: z.isPoly && z.points?.length ? Math.min(...z.points.map(p => p.y)) : z.y,
+                w: z.isPoly && z.points?.length ? Math.max(...z.points.map(p => p.x)) - Math.min(...z.points.map(p => p.x)) : z.w,
+                h: z.isPoly && z.points?.length ? Math.max(...z.points.map(p => p.y)) - Math.min(...z.points.map(p => p.y)) : z.h };
+            const limit = Math.max(60, Math.max(rect.w || 0, rect.h || 0) * 0.35);
+            let best = null, bestScore = Infinity;
+            candidates.forEach((c, index) => {
+                if (used.has(index)) return;
+                const d = distanceToRect(c.x + c.w / 2, c.y + c.h / 2, rect);
+                if (d <= limit && d < bestScore) { best = { c, index }; bestScore = d; }
+            });
+            if (best) {
+                z.realWidth = best.c.width; z.realHeight = best.c.height;
+                z.dimensionsAuto = 1; z.sizeManual = 0;
+                used.add(best.index); applied++;
+            }
+        });
+        return applied;
+    }
     function readStamp() {
         const tx = pdfTexts.filter(t => !t.ocr).filter(t => String(t.s || '').trim());
         const lines = stampTextLines();
@@ -3687,6 +3763,7 @@
                 }
                 zones = zones.concat(materialOnlyAdded);
             }
+            const localDimensionsApplied = applyLocalDimensions(detectionPageIndex);
             if (st.art) {
                 const sel = document.getElementById('panelType');
                 sel.value = st.art;
@@ -3701,6 +3778,7 @@
                 info.push('Артикулы страницы: ' + st.materials.map(item => `${item.type === 'louver' ? 'лувер' : 'панель'} ${item.art}`).join(', '));
             }
             if (materialOnlyAdded.length) info.push(`Дополнительные поля созданы: ${materialOnlyAdded.length}. Проверьте размеры, отмеченные предупреждением.`);
+            if (localDimensionsApplied) info.push(`Локальные размеры распознаны: ${localDimensionsApplied}.`);
             if (st.profile) info.push('Профиль: ' + st.profile);
             if (st.ral) info.push(st.ral);
             if (st.title) info.push('Стена: ' + st.title);
