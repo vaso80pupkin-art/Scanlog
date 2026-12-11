@@ -24,10 +24,13 @@ test('разбирает несколько панелей и луверов и�
 
 test('назначает разные артикулы найденным областям и сохраняет их в зонах', async ({ page }) => {
   await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
   const result = await page.evaluate(async () => {
-    img.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=#one-contour-' + Math.random();
-    Object.defineProperty(img, 'width', { value: 1000, configurable: true });
-    Object.defineProperty(img, 'height', { value: 1000, configurable: true });
+    img = document.createElement('canvas');
+    img.width = 1000;
+    img.height = 1000;
+    img.src = 'data:image/png;base64,test-one-contour';
     pages = [{ label: 1, dataUrl: img.src, w: 1000, h: 1000, texts: [] }];
     currentPageIndex = 0;
     zones = [];
@@ -54,6 +57,37 @@ test('назначает разные артикулы найденным обл
   ]);
   expect(result.firstZones.every(z => z.realWidth > 0 && z.realHeight > 0)).toBeTruthy();
   expect(result.secondZones).toEqual(result.firstZones);
+});
+
+test('создаёт поля по артикулам даже без найденных контуров', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  const result = await page.evaluate(async () => {
+    img = document.createElement('canvas');
+    img.width = 1000;
+    img.height = 1000;
+    img.src = 'data:image/png;base64,test-no-contours';
+    pages = [{ label: 1, dataUrl: img.src, w: 1000, h: 1000, texts: [] }];
+    currentPageIndex = 0;
+    zones = [];
+    pdfTexts = [
+      { s: 'Панель: K01-194N', x: 40, y: 720, w: 220, h: 16, ocr: 0 },
+      { s: 'Лувер: K01-194N', x: 40, y: 748, w: 220, h: 16, ocr: 0 }
+    ];
+    detectPanelRects = () => [];
+    const first = await autoDetectPanels({ internal: true, silent: true });
+    const firstZones = zones.map(z => ({ type: z.type, panelArt: z.panelArt, louverArt: z.louverArt, materialOnly: z.materialOnly || 0, needsManualGeometry: z.needsManualGeometry || 0, realWidth: z.realWidth, realHeight: z.realHeight }));
+    const second = await autoDetectPanels({ internal: true, silent: true });
+    return { first, second, firstZones, secondCount: zones.length };
+  });
+  expect(result.first).toMatchObject({ noContours: true, added: 2 });
+  expect(result.firstZones).toEqual([
+    { type: 'panel', panelArt: 'K01-194N', louverArt: null, materialOnly: 1, needsManualGeometry: 1, realWidth: '', realHeight: '' },
+    { type: 'louver', panelArt: null, louverArt: 'K01-194N', materialOnly: 1, needsManualGeometry: 1, realWidth: '', realHeight: '' }
+  ]);
+  expect(result.second).toMatchObject({ noContours: true, added: 2 });
+  expect(result.secondCount).toBe(2);
 });
 
 test('при перелистывании список зон показывает только текущую страницу', async ({ page }) => {
