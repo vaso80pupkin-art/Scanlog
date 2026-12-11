@@ -1,15 +1,14 @@
 const { test, expect } = require('@playwright/test');
 const path = require('node:path');
 
-const realPdf = path.join(__dirname, '..', '948 1й этаж развертка.pdf');
-
-async function loadPdf(page) {
+async function loadPdf(page, fileName, pageCount) {
+  const realPdf = path.join(__dirname, '..', fileName);
   await page.goto('/', { waitUntil: 'networkidle' });
   await page.waitForFunction(() => Boolean(window.pdfjsLib));
   await page.locator('#fileInput').setInputFiles(realPdf);
   await expect(page.locator('#pdfModal')).toBeVisible();
-  await expect(page.locator('#pdfStatusText')).toContainText('Найдено страниц: 27', { timeout: 30000 });
-  await expect(page.locator('#pdfThumbnails .pdf-page-card')).toHaveCount(27);
+  await expect(page.locator('#pdfStatusText')).toContainText(`Найдено страниц: ${pageCount}`, { timeout: 30000 });
+  await expect(page.locator('#pdfThumbnails .pdf-page-card')).toHaveCount(pageCount);
   await page.locator('#pdfThumbnails input').evaluateAll(inputs => {
     inputs.forEach(input => {
       if (!input.checked) input.click();
@@ -18,12 +17,12 @@ async function loadPdf(page) {
   await expect(page.locator('#btnLoadPdfPages')).toBeEnabled();
   await page.locator('#btnLoadPdfPages').click();
   await expect(page.locator('#pdfModal')).toBeHidden();
-  await expect(page.locator('#pgTotal')).toHaveText('27');
+  await expect(page.locator('#pgTotal')).toHaveText(String(pageCount));
   await expect(page.locator('#canvas')).toHaveCSS('display', 'block');
 }
 
 test('загружает сложную развёртку 948 первого этажа и сохраняет постраничную навигацию', async ({ page }) => {
-  await loadPdf(page);
+  await loadPdf(page, '948 1й этаж развертка.pdf', 27);
   await page.locator('#pgNext').dispatchEvent('click');
   await expect(page.locator('#pgCur')).toHaveText('2');
   await page.locator('#pgPrev').dispatchEvent('click');
@@ -31,7 +30,7 @@ test('загружает сложную развёртку 948 первого э
 });
 
 test('автоматическое распознавание страницы 16 строит многоугольник ступенчатой панели', async ({ page }) => {
-  await loadPdf(page);
+  await loadPdf(page, '948 1й этаж развертка.pdf', 27);
   await page.evaluate(() => {
     window.confirm = () => false;
     window.prompt = () => '1000';
@@ -56,4 +55,50 @@ test('автоматическое распознавание страницы 1
   expect(result.otherPageZones).toBe(0);
   expect(result.zones.length).toBeGreaterThan(0);
   expect(result.zones.some(zone => zone.isPoly && zone.points >= 6)).toBe(true);
+});
+
+test('пакетное распознавание первого этажа не смешивает зоны между 27 страницами', async ({ page }) => {
+  test.setTimeout(180000);
+  await loadPdf(page, '948 1й этаж развертка.pdf', 27);
+  await page.evaluate(async () => {
+    window.confirm = () => true;
+    window.alert = () => {};
+    await batchAutoDetectPanels();
+  });
+  const result = await page.evaluate(() => ({
+    currentPage: currentPageIndex,
+    pageCount: pages.length,
+    zoneCount: zones.length,
+    invalidPages: zones.filter(zone => !Number.isInteger(Number(zone.pg)) || Number(zone.pg) < 0 || Number(zone.pg) >= pages.length).length,
+    polygonCount: zones.filter(zone => zone.isPoly && zone.points && zone.points.length >= 6).length,
+    pagesWithZones: [...new Set(zones.map(zone => Number(zone.pg)))].sort((a, b) => a - b)
+  }));
+  expect(result.currentPage).toBe(0);
+  expect(result.pageCount).toBe(27);
+  expect(result.zoneCount).toBeGreaterThan(0);
+  expect(result.invalidPages).toBe(0);
+  expect(result.polygonCount).toBeGreaterThan(0);
+  expect(result.pagesWithZones.every(index => index >= 0 && index < 27)).toBe(true);
+});
+
+test('пакетное распознавание второго этажа сохраняет привязку зон к трём страницам', async ({ page }) => {
+  test.setTimeout(120000);
+  await loadPdf(page, '948 2й этаж развертка.pdf', 3);
+  await page.evaluate(async () => {
+    window.confirm = () => true;
+    window.alert = () => {};
+    await batchAutoDetectPanels();
+  });
+  const result = await page.evaluate(() => ({
+    currentPage: currentPageIndex,
+    pageCount: pages.length,
+    invalidPages: zones.filter(zone => !Number.isInteger(Number(zone.pg)) || Number(zone.pg) < 0 || Number(zone.pg) >= pages.length).length,
+    pagesWithZones: [...new Set(zones.map(zone => Number(zone.pg)))].sort((a, b) => a - b),
+    pageZoneCounts: pages.map((_, index) => zones.filter(zone => Number(zone.pg) === index).length)
+  }));
+  expect(result.currentPage).toBe(0);
+  expect(result.pageCount).toBe(3);
+  expect(result.invalidPages).toBe(0);
+  expect(result.pagesWithZones.every(index => index >= 0 && index < 3)).toBe(true);
+  expect(result.pageZoneCounts.some(count => count > 0)).toBe(true);
 });
