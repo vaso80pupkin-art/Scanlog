@@ -130,6 +130,8 @@
         .invoice-table .total-cell { text-align: right; font-weight: bold; color: var(--accent); }
         .total-row { display: flex; justify-content: space-between; font-size: 20px; font-weight: bold; color: var(--accent); margin-top: 15px; padding-top: 10px; border-top: 2px dashed var(--border); }
         .modal-overlay { display: none; position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,0.7); }
+        #modalOverlay { position: absolute; inset: 0; background: transparent; pointer-events: none; }
+        #modalOverlay .modal { pointer-events: auto; left: 50%; right: auto; bottom: 12px; width: min(320px, calc(100% - 20px)); transform: translateX(-50%); }
         .dimension-inputs { display: flex; align-items: center; gap: 8px; }
         .dimension-inputs .dimension-input { flex: 1; min-width: 0; }
         .dimension-separator { color: var(--accent); font-size: 20px; font-weight: 700; line-height: 1; }
@@ -443,6 +445,20 @@
                     <p style="font-size:12px; margin-top:5px;">Поддерживается формат PDF</p>
                 </div>
                 <canvas id="canvas" style="display: none;"></canvas>
+                <div class="modal-overlay" id="modalOverlay">
+                    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalOverlayTitle">
+                        <h3 id="modalOverlayTitle"><i class="fas fa-ruler-combined"></i> Размер детали (мм)</h3>
+                        <div class="input-group dimension-inputs">
+                            <input type="number" class="dimension-input" id="inputRealWidth" placeholder="1210" inputmode="numeric" aria-label="Ширина детали">
+                            <span class="dimension-separator" aria-hidden="true">×</span>
+                            <input type="number" class="dimension-input" id="inputRealHeight" placeholder="2800" inputmode="numeric" aria-label="Высота детали">
+                        </div>
+                        <div class="modal-actions">
+                            <button class="btn-action" onclick="cancelZone()">Отмена</button>
+                            <button class="btn-action btn-primary" onclick="saveZone()">Применить</button>
+                        </div>
+                    </div>
+                </div>
             </div>
             <div class="invoice-panel" id="invoicePanel">
                 <div class="print-header">
@@ -485,21 +501,6 @@
     </div>
 
     <div class="save-indicator" id="saveIndicator">✓ Сохранено</div>
-
-    <div class="modal-overlay" id="modalOverlay">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalOverlayTitle">
-            <h3 id="modalOverlayTitle"><i class="fas fa-ruler-combined"></i> Размер детали (мм)</h3>
-            <div class="input-group dimension-inputs">
-                <input type="number" class="dimension-input" id="inputRealWidth" placeholder="1210" inputmode="numeric" aria-label="Ширина детали">
-                <span class="dimension-separator" aria-hidden="true">×</span>
-                <input type="number" class="dimension-input" id="inputRealHeight" placeholder="2800" inputmode="numeric" aria-label="Высота детали">
-            </div>
-            <div class="modal-actions">
-                <button class="btn-action" onclick="cancelZone()">Отмена</button>
-                <button class="btn-action btn-primary" onclick="saveZone()">Применить</button>
-            </div>
-        </div>
-    </div>
 
     <div class="modal-overlay" id="pdfModal">
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pdfModalTitle">
