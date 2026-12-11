@@ -82,6 +82,7 @@
         .btn-action:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px var(--glow); transform: translateY(-1px); }
         .btn-action:disabled { opacity: 0.4; cursor: not-allowed; }
         .btn-primary { background: var(--accent); color: #fff; border: none; box-shadow: 0 4px 15px var(--glow); }
+        .file-upload-progress { display: none; color: inherit; font-variant-numeric: tabular-nums; }
         .theme-light .btn-primary, .theme-brand .btn-primary { color: #fff; }
         .btn-primary:hover { background: var(--accent-hover); transform: translateY(-2px); box-shadow: 0 6px 20px var(--glow); }
         .btn-danger { color: var(--danger); border-color: var(--danger); }
@@ -193,6 +194,7 @@
             .btn-action i { font-size: 18px; margin: 0; }
             .btn-action.btn-primary { width: auto; padding: 0 16px; }
             .btn-action.btn-primary span { display: block; }
+            .btn-action.btn-primary .file-upload-progress { display: none; }
             .btn-action.learning-action { width: auto; padding: 0 10px; }
             .btn-action.learning-action span { display: block; }
             .floating-tools-wrapper { top: 10px; left: 10px; }
@@ -390,8 +392,8 @@
                     <span class="learning-status" id="learningFileStatus" aria-live="polite">Обучение: файл не загружен</span>
                     <input type="file" id="learningFileInput" accept=".json,application/json" style="display:none" onchange="loadLearningFile(event)">
                     <button class="btn-action" onclick="exportJSON()" title="Экспорт проекта (JSON)"><i class="fas fa-download" style="color:var(--success)"></i> <span>JSON</span></button>
-                    <button class="btn-action btn-primary" onclick="document.getElementById('fileInput').click()">
-                        <i class="fas fa-file-import"></i> <span>Загрузить файл</span>
+                    <button class="btn-action btn-primary" id="btnLoadFile" onclick="document.getElementById('fileInput').click()">
+                        <i class="fas fa-file-import"></i> <span id="btnLoadFileText">Загрузить файл</span><span class="file-upload-progress" id="fileUploadProgress" aria-live="polite">0%</span>
                         <input type="file" id="fileInput" accept="application/pdf,.pdf" style="display:none" onchange="loadFile(event)">
                     </button>
                 </div>
@@ -1753,25 +1755,57 @@
         setListHover(z.id);
     }
 
+    function setFileUploadProgress(percent, active = true) {
+        const button = document.getElementById('btnLoadFile');
+        const progress = document.getElementById('fileUploadProgress');
+        const text = document.getElementById('btnLoadFileText');
+        if (!button || !progress || !text) return;
+        if (!active) {
+            button.disabled = false;
+            progress.style.display = 'none';
+            progress.textContent = '0%';
+            text.textContent = 'Загрузить файл';
+            return;
+        }
+        const value = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+        button.disabled = true;
+        text.textContent = 'Загрузка';
+        progress.textContent = value + '%';
+        progress.style.display = 'inline';
+    }
+
     async function loadFile(e) {
         const file = e.target.files[0];
         if (!file) return;
         if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+            setFileUploadProgress(0);
             const reader = new FileReader();
+            reader.onprogress = (progressEvent) => {
+                if (progressEvent.lengthComputable) setFileUploadProgress(progressEvent.loaded / progressEvent.total * 35);
+            };
             reader.onload = async (event) => {
                 try {
+                    setFileUploadProgress(40);
                     const typedarray = new Uint8Array(event.target.result);
                     currentPdfDoc = await pdfjsLib.getDocument(typedarray).promise;
+                    setFileUploadProgress(55);
                     document.getElementById('pdfModal').style.display = 'block';
                     document.getElementById('pdfThumbnails').innerHTML = '';
                     document.getElementById('pdfStatusText').innerText = 'Загрузка страниц...';
                     document.getElementById('btnLoadPdfPages').disabled = true;
                     document.getElementById('pdfSelectAll').checked = false;
-                    await renderPdfThumbnails(currentPdfDoc);
+                    await renderPdfThumbnails(currentPdfDoc, (page, total) => setFileUploadProgress(55 + page / total * 45));
+                    setFileUploadProgress(100);
                 } catch (err) {
                     console.error("Ошибка чтения PDF:", err);
                     alert("Не удалось прочитать PDF файл.");
+                } finally {
+                    setFileUploadProgress(0, false);
                 }
+            };
+            reader.onerror = () => {
+                alert('Не удалось прочитать файл.');
+                setFileUploadProgress(0, false);
             };
             reader.readAsArrayBuffer(file);
         } else {
@@ -1779,7 +1813,7 @@
         }
         e.target.value = '';
     }
-    async function renderPdfThumbnails(pdf) {
+    async function renderPdfThumbnails(pdf, onProgress) {
         const container = document.getElementById('pdfThumbnails');
         for (let i = 1; i <= pdf.numPages; i++) {
             const page = await pdf.getPage(i);
@@ -1805,6 +1839,7 @@
                 }
             };
             container.appendChild(card);
+            if (typeof onProgress === 'function') onProgress(i, pdf.numPages);
         }
         document.getElementById('pdfStatusText').innerText = `Найдено страниц: ${pdf.numPages}`;
     }
