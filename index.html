@@ -3650,10 +3650,18 @@
         }
         try {
             const W = img.width, H = img.height;
-            const cvs = document.createElement('canvas'); cvs.width = W; cvs.height = H;
-            const c = cvs.getContext('2d', { willReadFrequently: true });
-            c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H); c.drawImage(img, 0, 0);
-            const rects = detectPanelRects(c.getImageData(0, 0, W, H), W, H);
+            const pageRecord = pages[detectionPageIndex];
+            const cachedRects = pageRecord && Array.isArray(pageRecord.geometryRects)
+                ? pageRecord.geometryRects.map(r => ({ ...r }))
+                : null;
+            let rects = cachedRects;
+            if (!rects) {
+                const cvs = document.createElement('canvas'); cvs.width = W; cvs.height = H;
+                const c = cvs.getContext('2d', { willReadFrequently: true });
+                c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H); c.drawImage(img, 0, 0);
+                rects = detectPanelRects(c.getImageData(0, 0, W, H), W, H);
+                if (pageRecord) pageRecord.geometryRects = rects.map(r => ({ ...r }));
+            }
             // Повторное распознавание обновляет прежние авто-зоны этой страницы, а не добавляет дубли.
             // Ручные зоны (нарисованные инструментами) не трогаем.
             const pageZones = zones.filter(z => zonePageIndex(z) === detectionPageIndex);

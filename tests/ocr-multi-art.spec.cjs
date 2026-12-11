@@ -77,18 +77,19 @@ test('назначает разные артикулы найденным обл
     pages = [{ label: 1, dataUrl: img.src, w: 1000, h: 1000, texts: [] }];
     currentPageIndex = 0;
     zones = [];
+    let detectCalls = 0;
     pdfTexts = [
       { s: 'Панель: K01-127X', x: 40, y: 720, w: 220, h: 16, ocr: 0 },
       { s: 'Лувер: K01-17N', x: 40, y: 748, w: 180, h: 16, ocr: 0 },
       { s: 'Панель: H006-H', x: 40, y: 776, w: 180, h: 16, ocr: 0 }
     ];
-    detectPanelRects = () => [{ x: 20, y: 20, w: 200, h: 100 }];
+    detectPanelRects = () => { detectCalls++; return [{ x: 20, y: 20, w: 200, h: 100 }]; };
     const stampMaterials = readStamp().materials;
     await autoDetectPanels({ internal: true, silent: true });
     const firstZones = zones.map(z => ({ type: z.type, panelArt: z.panelArt, louverArt: z.louverArt, materialOnly: z.materialOnly || 0, realWidth: z.realWidth, realHeight: z.realHeight }));
     await autoDetectPanels({ internal: true, silent: true });
     const secondZones = zones.map(z => ({ type: z.type, panelArt: z.panelArt, louverArt: z.louverArt, materialOnly: z.materialOnly || 0, realWidth: z.realWidth, realHeight: z.realHeight }));
-    return { stampMaterials, firstZones, secondZones };
+    return { stampMaterials, firstZones, secondZones, detectCalls };
   });
   expect(result.stampMaterials).toHaveLength(3);
   expect(result.firstZones).toHaveLength(3);
@@ -100,6 +101,7 @@ test('назначает разные артикулы найденным обл
   ]);
   expect(result.firstZones.every(z => z.realWidth > 0 && z.realHeight > 0)).toBeTruthy();
   expect(result.secondZones).toEqual(result.firstZones);
+  expect(result.detectCalls).toBe(1);
 });
 
 test('создаёт поля по артикулам даже без найденных контуров', async ({ page }) => {
