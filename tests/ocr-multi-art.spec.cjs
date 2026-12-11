@@ -65,6 +65,65 @@ test('показывает источник и необходимость про
   expect(result[4].title).toContain('укажите ширину и высоту');
 });
 
+test('привязывает размер снизу к многоугольнику, а не к пустой части его bounding box', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    pages = [{ label: 1 }];
+    currentPageIndex = 0;
+    zones = [{
+      id: 'stair-size', type: 'panel', pg: 0, realWidth: 0, realHeight: 0,
+      isPoly: true,
+      points: [
+        { x: 100, y: 100 }, { x: 300, y: 100 }, { x: 300, y: 200 },
+        { x: 200, y: 200 }, { x: 200, y: 400 }, { x: 100, y: 400 }
+      ]
+    }];
+    pdfTexts = [
+      { s: '111×222', x: 240, y: 260, w: 80, h: 18, ocr: 0 },
+      { s: '333×444', x: 120, y: 410, w: 80, h: 18, ocr: 0 }
+    ];
+    const applied = applyLocalDimensions(0);
+    return { applied, width: zones[0].realWidth, height: zones[0].realHeight, source: zones[0].dimensionSource };
+  });
+  expect(result).toEqual({ applied: 1, width: 333, height: 444, source: 'local' });
+});
+
+test('привязывает размер сбоку к ближайшей границе многоугольника', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    pages = [{ label: 1 }];
+    currentPageIndex = 0;
+    zones = [{
+      id: 'side-stair-size', type: 'panel', pg: 0, realWidth: 0, realHeight: 0,
+      isPoly: true,
+      points: [
+        { x: 100, y: 100 }, { x: 300, y: 100 }, { x: 300, y: 200 },
+        { x: 200, y: 200 }, { x: 200, y: 400 }, { x: 100, y: 400 }
+      ]
+    }];
+    pdfTexts = [{ s: '555×666', x: 20, y: 250, w: 80, h: 18, ocr: 0 }];
+    const applied = applyLocalDimensions(0);
+    return { applied, width: zones[0].realWidth, height: zones[0].realHeight, source: zones[0].dimensionSource };
+  });
+  expect(result).toEqual({ applied: 1, width: 555, height: 666, source: 'local' });
+});
+
+test('не перезаписывает вручную заданный размер многоугольной зоны', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    pages = [{ label: 1 }];
+    currentPageIndex = 0;
+    zones = [{
+      id: 'manual-stair-size', type: 'panel', pg: 0, realWidth: 777, realHeight: 888,
+      sizeManual: 1, dimensionsAuto: 0, dimensionSource: 'manual', isPoly: true,
+      points: [{ x: 100, y: 100 }, { x: 300, y: 100 }, { x: 200, y: 300 }, { x: 100, y: 300 }]
+    }];
+    pdfTexts = [{ s: '111×222', x: 120, y: 310, w: 80, h: 18, ocr: 0 }];
+    return { applied: applyLocalDimensions(0), width: zones[0].realWidth, height: zones[0].realHeight, source: zones[0].dimensionSource };
+  });
+  expect(result).toEqual({ applied: 0, width: 777, height: 888, source: 'manual' });
+});
+
 test('назначает разные артикулы найденным областям и сохраняет их в зонах', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());
