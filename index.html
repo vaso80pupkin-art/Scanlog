@@ -1138,6 +1138,9 @@
         calculate();
         renderList();
         setDefaultLoadZoom();
+        // Теперь редактор видим, поэтому сохранённые координаты можно
+        // корректно ограничить размерами рабочей области.
+        restoreToolPanelPosition();
         if (img.src) redrawCanvas();
     }
     async function deleteProject(id) {
@@ -1314,6 +1317,12 @@
         const wrapper = document.querySelector('.floating-tools-wrapper');
         const container = document.getElementById('canvasContainer');
         if (!wrapper || !container) return { left, top };
+        // При запуске приложения редактор скрыт списком проектов. В этот
+        // момент размеры рабочей области равны нулю, поэтому нельзя
+        // заменять сохранённую позицию на (8, 8).
+        if (container.clientWidth === 0 || container.clientHeight === 0) {
+            return { left: Math.max(8, left), top: Math.max(8, top) };
+        }
         const maxLeft = Math.max(0, container.clientWidth - wrapper.offsetWidth - 8);
         const maxTop = Math.max(0, container.clientHeight - wrapper.offsetHeight - 8);
         return {
