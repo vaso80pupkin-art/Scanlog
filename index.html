@@ -719,6 +719,7 @@
     let pendingTexts = [];
     let pages = [];
     let currentPageIndex = 0;
+    let pageRenderRequestId = 0;
     let recognitionInProgress = false;
     const LEARNING_FILE_NAME = 'scanlog-learning.json';
     const LEARNING_FILE_FORMAT = 'scanlog-learning';
@@ -985,11 +986,24 @@
     }
     function downloadLearningFile() {
         try {
+            // Файл обучения должен содержать реальные примеры распознавания,
+            // а не пустой шаблон. Сохраняем только авто-области с геометрией
+            // и страницей; ручные зоны и данные заказа в обучение не попадают.
+            const recognizedExamples = zones
+                .filter(z => z && z.auto && z.w > 0 && z.h > 0)
+                .map(z => ({
+                    page: zonePageIndex(z) + 1,
+                    x: Math.round(z.x), y: Math.round(z.y),
+                    w: Math.round(z.w), h: Math.round(z.h),
+                    realWidth: toNum(z.realWidth),
+                    realHeight: toNum(z.realHeight),
+                    type: z.type || 'panel'
+                }));
             learningData = {
                 format: LEARNING_FILE_FORMAT,
                 version: LEARNING_FILE_VERSION,
                 updatedAt: new Date().toISOString(),
-                examples: learningData.examples
+                examples: recognizedExamples.length ? recognizedExamples : learningData.examples
             };
             downloadTextFile(JSON.stringify(learningData, null, 2) + '\n', LEARNING_FILE_NAME, 'application/json;charset=utf-8');
             learningFileLoaded = true;
@@ -1065,7 +1079,16 @@
                 document.getElementById('wasteSlider').value = w;
                 document.getElementById('wasteLabel').innerText = w + '%';
             }
-            zones = (Array.isArray(s.zones) ? s.zones : []).map(sanitizeZone).filter(Boolean);
+            const loadedZones = (Array.isArray(s.zones) ? s.zones : []).map(sanitizeZone).filter(Boolean);
+            // Повреждённые/старые JSON могли содержать одну и ту же зону дважды.
+            // ID зоны уникален, поэтому оставляем первое вхождение и не удваиваем
+            // количество материалов в итоговой таблице.
+            const zoneIds = new Set();
+            zones = loadedZones.filter(z => {
+                if (zoneIds.has(z.id)) return false;
+                zoneIds.add(z.id);
+                return true;
+            });
             rowCounter = parseInt(s.rowCounter) || 0;
             manualItems = sanitizeManualItems(s.manualItems);
             manualItems.forEach(it => { rowCounter = Math.max(rowCounter, parseInt(it.id.slice(2)) || 0); });
@@ -1505,6 +1528,7 @@
         if (!pages.length) { resetCanvasView(); updatePagerUI(); return; }
         if (recognitionInProgress && index !== currentPageIndex) return;
         currentPageIndex = Math.max(0, Math.min(pages.length - 1, index));
+        const renderRequestId = ++pageRenderRequestId;
         resetPageInteraction();
         const p = pages[currentPageIndex];
         pdfTexts = Array.isArray(p.texts) ? p.texts : [];
@@ -1512,6 +1536,7 @@
         await new Promise(resolve => {
             const done = () => {
                 img.onload = null; img.onerror = null;
+                if (renderRequestId !== pageRenderRequestId) { resolve(); return; }
                 canvas.width = img.width; canvas.height = img.height;
                 p.w = img.width; p.h = img.height;
                 document.getElementById('emptyState').style.display = 'none';
@@ -1524,6 +1549,7 @@
             img.onerror = done;
             img.src = p.dataUrl;
         });
+        if (renderRequestId !== pageRenderRequestId) return;
         renderList();
         updateStats();
     }
@@ -2063,12 +2089,16 @@
     }
     function renderList() {
         const list = document.getElementById('zonesList');
-        if (zones.length === 0) {
-            list.innerHTML = '<div style="padding: 15px; text-align: center; color: var(--text-muted); font-size: 12px;">Нет зон</div>';
+        const visibleZones = zones.map((z, i) => ({ z, i })).filter(item => isZoneOnCurrentPage(item.z));
+        if (visibleZones.length === 0) {
+            const message = zones.length && pages.length > 1
+                ? `На странице ${currentPageIndex + 1} нет зон`
+                : 'Нет зон';
+            list.innerHTML = `<div style="padding: 15px; text-align: center; color: var(--text-muted); font-size: 12px;">${message}</div>`;
             updateStats();
             return;
         }
-        list.innerHTML = zones.map((z, i) => `
+        list.innerHTML = visibleZones.map(({ z, i }) => `
             <div class="zone-item ${z.id === hoveredZoneId ? 'hovered' : ''}"
                  id="zone-item-${z.id}"
                  onmouseenter="setListHover('${z.id}')"
