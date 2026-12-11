@@ -36,6 +36,16 @@ test.describe('Регрессии состояния проекта', () => {
     await expect(page.locator('#louverWidth')).toHaveValue('K01-17N');
   });
 
+  test('добавляет Автоконтур первым инструментом и активирует его отдельно от лассо', async ({ page }) => {
+    await openApp(page);
+    const tools = page.locator('.floating-tools .tool-btn');
+    await expect(tools.first()).toHaveAttribute('id', 'btnAutoContour');
+    await expect(tools.first()).toContainText('Автоконтур');
+    await page.evaluate(() => setTool('autoContour'));
+    await expect(page.locator('#btnAutoContour')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#btnPoly')).toHaveAttribute('aria-pressed', 'false');
+  });
+
   test('ручная цена основной строки сохраняется после пересчёта', async ({ page }) => {
     await openApp(page);
     await page.evaluate(() => {

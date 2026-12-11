@@ -118,6 +118,7 @@
         .tool-panel-scale-toggle { position: absolute; top: 2px; right: 2px; z-index: 2; width: 16px; height: 16px; padding: 0; border: 0; background: transparent; color: var(--text-muted); font-size: 13px; line-height: 16px; cursor: pointer; }
         .tool-panel-scale-toggle:hover { color: var(--accent); }
         .floating-tools .tool-btn { width: 36px; height: 36px; border-radius: 7px; display: flex; flex-direction: column; gap: 3px; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; font-size: 8px; font-weight: 600; color: var(--text-main); cursor: pointer; white-space: nowrap; }
+        .floating-tools #btnAutoContour { width: 54px; }
         .floating-tools .tool-btn:hover { background: var(--bg-input); }
         .floating-tools .tool-btn.active { background: var(--glow); border-color: var(--accent); color: var(--accent); }
         .floating-tools .tool-btn i { font-size: 15px; }
@@ -235,6 +236,7 @@
             .floating-tools-wrapper { top: 10px; left: 10px; }
             .floating-tools { padding: 4px; gap: 4px; }
             .floating-tools .tool-btn { width: 30px; height: 30px; font-size: 7px; }
+            .floating-tools #btnAutoContour { width: 44px; }
             .floating-tools .tool-btn i { font-size: 12px; }
             .floating-louver-settings { width: 160px; padding: 6px; }
             .zoom-controls { bottom: 10px; right: 10px; padding: 8px 12px; flex-direction: row; }
@@ -446,6 +448,7 @@
                     </div>
                     <div class="floating-tools">
                         <button type="button" class="tool-panel-scale-toggle" id="toolPanelScaleToggle" onclick="toggleToolPanelScaleControl()" aria-expanded="false" aria-controls="toolPanelScaleControl" aria-label="Показать масштаб панели" title="Показать масштаб панели">▾</button>
+                        <div class="tool-btn" id="btnAutoContour" role="button" tabindex="0" aria-pressed="false" onclick="setTool('autoContour')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('autoContour')}" title="Автоконтур — приблизительно обведите сложную область"><i class="fas fa-wand-magic-sparkles"></i><span>Автоконтур</span></div>
                         <div class="tool-btn active" id="btnPanel" role="button" tabindex="0" aria-pressed="true" onclick="setTool('panel')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('panel')}" title="Панель"><i class="fas fa-square"></i><span>Панель</span></div>
                         <div class="tool-btn" id="btnPoly" role="button" tabindex="0" aria-pressed="false" onclick="setTool('custom')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('custom')}" title="Лассо"><i class="fas fa-draw-polygon"></i><span>Лассо</span></div>
                         <div class="tool-btn" id="btnLouver" role="button" tabindex="0" aria-pressed="false" onclick="setTool('louver')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('louver')}" title="Лувер"><i class="fas fa-bars"></i><span>Лувер</span></div>
@@ -1914,7 +1917,7 @@
             b.classList.remove('active');
             b.setAttribute('aria-pressed', 'false');
         });
-        const map = { panel: 'btnPanel', custom: 'btnPoly', louver: 'btnLouver', move: 'btnMove' };
+        const map = { autoContour: 'btnAutoContour', panel: 'btnPanel', custom: 'btnPoly', louver: 'btnLouver', move: 'btnMove' };
         const btn = document.getElementById(map[tool]);
         if (btn) { btn.classList.add('active'); btn.setAttribute('aria-pressed', 'true'); }
         const louverSettings = document.getElementById('louverSettings');
@@ -2430,7 +2433,7 @@
                 }
             }
         }
-        if (currentTool !== 'custom') {
+        if (currentTool !== 'custom' && currentTool !== 'autoContour') {
             isDrawingRect = true; startX = pos.x; startY = pos.y; currentX = startX; currentY = startY;
         } else {
             if (!isDrawingPoly) {
@@ -2561,11 +2564,13 @@
         pendingZone = {
             id: 'z' + Date.now(), type: 'custom',
             x: minX, y: minY, w: maxX - minX, h: maxY - minY,
-            realWidth: '', realHeight: parseFloat(document.getElementById('wallH').value),
+            realWidth: '', realHeight: currentTool === 'autoContour' ? '' : parseFloat(document.getElementById('wallH').value),
             isPoly: true, points: [...polyPoints],
             pg: currentPageIndex,
             panelArt: document.getElementById('panelType').value,
-            louverArt: null
+            louverArt: null,
+            needsManualGeometry: currentTool === 'autoContour' ? 1 : 0,
+            dimensionSource: currentTool === 'autoContour' ? 'missing' : ''
         };
         showModal(pendingZone.realWidth, pendingZone.realHeight, false);
     }
