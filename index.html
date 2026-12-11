@@ -401,10 +401,10 @@
             <div class="canvas-container" id="canvasContainer">
                 <div class="floating-tools-wrapper">
                     <div class="floating-tools">
-                        <div class="tool-btn active" id="btnPanel" onclick="setTool('panel')" title="Панель"><i class="fas fa-square"></i><span>Панель</span></div>
-                        <div class="tool-btn" id="btnPoly" onclick="setTool('custom')" title="Лассо"><i class="fas fa-draw-polygon"></i><span>Лассо</span></div>
-                        <div class="tool-btn" id="btnLouver" onclick="setTool('louver')" title="Лувер"><i class="fas fa-bars"></i><span>Лувер</span></div>
-                        <div class="tool-btn" id="btnMove" onclick="setTool('move')" title="Сдвиг"><i class="fas fa-hand-paper"></i><span>Сдвиг</span></div>
+                        <div class="tool-btn active" id="btnPanel" role="button" tabindex="0" aria-pressed="true" onclick="setTool('panel')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('panel')}" title="Панель"><i class="fas fa-square"></i><span>Панель</span></div>
+                        <div class="tool-btn" id="btnPoly" role="button" tabindex="0" aria-pressed="false" onclick="setTool('custom')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('custom')}" title="Лассо"><i class="fas fa-draw-polygon"></i><span>Лассо</span></div>
+                        <div class="tool-btn" id="btnLouver" role="button" tabindex="0" aria-pressed="false" onclick="setTool('louver')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('louver')}" title="Лувер"><i class="fas fa-bars"></i><span>Лувер</span></div>
+                        <div class="tool-btn" id="btnMove" role="button" tabindex="0" aria-pressed="false" onclick="setTool('move')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('move')}" title="Сдвиг"><i class="fas fa-hand-paper"></i><span>Сдвиг</span></div>
                     </div>
                     <div class="floating-louver-settings" id="louverSettings">
                         <label>Артикул лувера:</label>
@@ -471,8 +471,8 @@
     <div class="save-indicator" id="saveIndicator">✓ Сохранено</div>
 
     <div class="modal-overlay" id="modalOverlay">
-        <div class="modal">
-            <h3><i class="fas fa-ruler-combined"></i> Ширина детали (мм)</h3>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalOverlayTitle">
+            <h3 id="modalOverlayTitle"><i class="fas fa-ruler-combined"></i> Ширина детали (мм)</h3>
             <div class="input-group">
                 <input type="number" id="inputRealWidth" placeholder="1210" inputmode="numeric">
             </div>
@@ -484,8 +484,8 @@
     </div>
 
     <div class="modal-overlay" id="pdfModal">
-        <div class="modal">
-            <h3 style="margin-bottom: 10px;"><i class="fas fa-file-pdf"></i> Выберите страницы PDF</h3>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pdfModalTitle">
+            <h3 id="pdfModalTitle" style="margin-bottom: 10px;"><i class="fas fa-file-pdf"></i> Выберите страницы PDF</h3>
             <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
                 <label style="cursor:pointer; font-size:13px; display:flex; align-items:center; gap:5px;">
                     <input type="checkbox" id="pdfSelectAll" onchange="toggleAllPdfPages(this.checked)"> Выбрать все
@@ -501,8 +501,8 @@
     </div>
 
     <div class="modal-overlay" id="helpModal">
-        <div class="modal" style="top:50%; left:50%; transform:translate(-50%,-50%); bottom:auto; right:auto; width:90%; max-width:650px; max-height:85vh; overflow-y:auto;">
-            <h3 style="text-align:left; font-size:18px; margin-bottom:15px;"><i class="fas fa-book-open"></i> Руководство пользователя FORONE</h3>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle" style="top:50%; left:50%; transform:translate(-50%,-50%); bottom:auto; right:auto; width:90%; max-width:650px; max-height:85vh; overflow-y:auto;">
+            <h3 id="helpModalTitle" style="text-align:left; font-size:18px; margin-bottom:15px;"><i class="fas fa-book-open"></i> Руководство пользователя FORONE</h3>
             <div class="help-content">
                 <p>Калькулятор бамбуковых панелей <b>FORONE</b>. Подсчёт ведётся по размерам: <code>ширина ÷ ширина панели</code>, <code>высота ÷ 3000</code>; остатки от раскроя автоматически переиспользуются в пределах одного артикула.</p>
                 <h4>Подсчёт панелей</h4>
@@ -724,6 +724,8 @@
     let lastWallH = 2800;
     let db = null;
     let currentPdfDoc = null;
+    let fileLoadToken = 0;
+    let projectOpenToken = 0;
     let pdfTexts = [];
     let pendingTexts = [];
     let pages = [];
@@ -741,6 +743,7 @@
         panel: 50000, louver: 9000, connectProfile: 3500, finishProfile: 3000,
         glue: 1500, labor: 5000, delivery: 10000
     };
+    let rowPrices = {};
 
     /* ============ УТИЛИТЫ ============ */
     function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -859,7 +862,7 @@
                 tx.onerror = (e) => rej(e.target.error);
                 tx.onabort = () => rej(tx.error);
             });
-        } catch (e) { console.warn('saveImageToDB:', e); }
+        } catch (e) { console.warn('saveImageToDB:', e); throw e; }
     }
     async function loadImageFromDB(key) {
         try {
@@ -921,6 +924,16 @@
         if (p && typeof p === 'object') Object.keys(currentPrices).forEach(k => { if (Number.isFinite(parseFloat(p[k]))) out[k] = Math.max(0, parseFloat(p[k])); });
         return out;
     }
+    function sanitizeRowPrices(p) {
+        const out = {};
+        if (!p || typeof p !== 'object') return out;
+        Object.keys(p).slice(0, 1000).forEach(k => {
+            if (/^(panel|louver):[^:]+:(retail|partner)$/.test(k) && Number.isFinite(parseFloat(p[k]))) {
+                out[k] = Math.max(0, parseFloat(p[k]));
+            }
+        });
+        return out;
+    }
     function sanitizeTexts(a) {
         return (Array.isArray(a) ? a : []).filter(t => t && typeof t.s === 'string' && Number.isFinite(t.x) && Number.isFinite(t.y))
             .slice(0, 3000).map(t => ({ s: t.s.slice(0, 80), x: t.x, y: t.y, w: toNum(t.w), h: toNum(t.h), ocr: t.ocr ? 1 : 0 }));
@@ -935,6 +948,7 @@
         el('wasteSlider').value = 10; el('wasteLabel').innerText = '10%';
         currentWastePercent = 10; lastWallH = 2800;
         currentPrices = { panel: 50000, louver: 9000, connectProfile: 3500, finishProfile: 3000, glue: 1500, labor: 5000, delivery: 10000 };
+        rowPrices = {};
     }
     function showSaveError() {
         const ind = document.getElementById('saveIndicator'); if (!ind) return;
@@ -1070,10 +1084,24 @@
     }
 
     /* ============ ПРОЕКТЫ ============ */
+    function getProjectList() {
+        try {
+            const value = JSON.parse(localStorage.getItem('forone_projects_list') || '[]');
+            return Array.isArray(value) ? value.filter(p => p && typeof p.id === 'string') : [];
+        } catch (err) {
+            console.warn('getProjectList: повреждённый список проектов', err);
+            try { localStorage.setItem('forone_projects_list', '[]'); } catch (_) {}
+            return [];
+        }
+    }
+    function setProjectList(projects) {
+        try { localStorage.setItem('forone_projects_list', JSON.stringify(Array.isArray(projects) ? projects : [])); }
+        catch (err) { console.warn('setProjectList:', err); showSaveError(); }
+    }
     async function exportAllProjects() {
         try {
             saveState();
-            const list = JSON.parse(localStorage.getItem('forone_projects_list') || '[]');
+            const list = getProjectList();
             const projects = [];
             for (const p of list) {
                 let st = null;
@@ -1086,7 +1114,7 @@
                 if (Array.isArray(st.pages)) {
                     for (let i = 0; i < st.pages.length; i++) {
                         const pgUrl = await loadImageFromDB(pageKey(p.id, i));
-                        if (pgUrl) pageImages.push(pgUrl);
+                        pageImages.push({ index: i, dataUrl: pgUrl || null });
                     }
                 }
                 if (pageImages.length) st.pageImages = pageImages;
@@ -1099,13 +1127,17 @@
     }
     function createNewProject() {
         let id = 'proj_' + Date.now();
-        let projects = JSON.parse(localStorage.getItem('forone_projects_list') || '[]');
+        let projects = getProjectList();
         projects.push({ id: id, name: 'Новый проект', address: '', total: '0' });
-        localStorage.setItem('forone_projects_list', JSON.stringify(projects));
+        setProjectList(projects);
         openProject(id);
     }
     async function openProject(id) {
+        const openToken = ++projectOpenToken;
+        const isCurrentOpen = () => openToken === projectOpenToken && currentProjectId === id;
         currentProjectId = id;
+        await destroyCurrentPdfDoc();
+        if (!isCurrentOpen()) return;
         document.getElementById('projectsView').style.display = 'none';
         document.getElementById('editorView').style.display = 'flex';
         zones = []; manualItems = []; rowCounter = 0;
@@ -1149,6 +1181,7 @@
             currentPrices = { ...currentPrices, ...sanitizePrices(s.currentPrices) };
             if (toNum(s.lastWallH) > 0) lastWallH = toNum(s.lastWallH);
             pdfTexts = sanitizeTexts(s.pdfTexts);
+            rowPrices = sanitizeRowPrices(s.rowPrices);
         } else {
             document.getElementById('clientName').value = '';
             document.getElementById('clientAddress').value = '';
@@ -1163,10 +1196,11 @@
         const storedPages = (s && Array.isArray(s.pages)) ? s.pages : [];
         for (let i = 0; i < storedPages.length; i++) {
             const dataUrl = await loadImageFromDB(pageKey(id, i));
-            if (!dataUrl) continue;
+            if (!isCurrentOpen()) return;
             pages.push({
                 label: storedPages[i] && storedPages[i].label != null ? storedPages[i].label : (i + 1),
-                dataUrl: dataUrl,
+                dataUrl: dataUrl || '',
+                missing: !dataUrl,
                 w: toNum(storedPages[i] && storedPages[i].w),
                 h: toNum(storedPages[i] && storedPages[i].h),
                 texts: sanitizeTexts(storedPages[i] && storedPages[i].texts)
@@ -1174,12 +1208,17 @@
         }
         if (!pages.length) {
             const legacyUrl = await loadImageFromDB('image_' + id);
+            if (!isCurrentOpen()) return;
             if (legacyUrl) pages.push({ label: 1, dataUrl: legacyUrl, w: 0, h: 0, texts: sanitizeTexts(s && s.pdfTexts) });
         }
-        for (const p of pages) p.thumb = await makePageThumb(p.dataUrl);
+        for (const p of pages) {
+            if (p.dataUrl) p.thumb = await makePageThumb(p.dataUrl);
+            if (!isCurrentOpen()) return;
+        }
         if (pages.length) {
             currentPageIndex = Math.min(Math.max(0, parseInt(s && s.currentPage) || 0), pages.length - 1);
             await showPage(currentPageIndex);
+            if (!isCurrentOpen()) return;
         } else {
             resetCanvasView();
         }
@@ -1194,23 +1233,26 @@
     }
     async function deleteProject(id) {
         if (!confirm('Удалить проект?')) return;
-        let projects = JSON.parse(localStorage.getItem('forone_projects_list') || '[]');
+        let projects = getProjectList();
         projects = projects.filter(p => p.id !== id);
-        localStorage.setItem('forone_projects_list', JSON.stringify(projects));
-        localStorage.removeItem('forone_proj_' + id);
         await deleteAllPageImages(id);
+        localStorage.removeItem('forone_proj_' + id);
+        setProjectList(projects);
         renderProjectsList();
     }
     function backToProjects() {
         clearTimeout(saveTimeout);
         saveState();
+        ++projectOpenToken;
+        document.getElementById('pdfModal').style.display = 'none';
+        destroyCurrentPdfDoc();
         currentProjectId = null;
         document.getElementById('projectsView').style.display = 'flex';
         document.getElementById('editorView').style.display = 'none';
         renderProjectsList();
     }
     function renderProjectsList() {
-        let projects = JSON.parse(localStorage.getItem('forone_projects_list') || '[]');
+        let projects = getProjectList();
         projects.sort((a, b) => b.id.localeCompare(a.id));
         const grid = document.getElementById('projectsGrid');
         grid.innerHTML = '';
@@ -1253,6 +1295,7 @@
             manualItems: manualItems,
             rowCounter: rowCounter,
             currentPrices: currentPrices,
+            rowPrices: rowPrices,
             lastWallH: lastWallH,
             pdfTexts: pdfTexts,
             pages: pages.map(p => ({ label: p.label, w: p.w, h: p.h, texts: p.texts })),
@@ -1278,7 +1321,7 @@
         if (!currentProjectId) return;
         try {
             localStorage.setItem('forone_proj_' + currentProjectId, JSON.stringify(getStateForSave()));
-            let projects = JSON.parse(localStorage.getItem('forone_projects_list') || '[]');
+            let projects = getProjectList();
             let proj = projects.find(p => p.id === currentProjectId);
             if (proj) {
                 proj.name = document.getElementById('clientName').value || 'Без названия';
@@ -1292,19 +1335,18 @@
     }
     async function clearState() {
         if (!confirm('Полностью очистить проект?')) return;
+        ++projectOpenToken;
         await deleteAllPageImages(currentProjectId);
+        await destroyCurrentPdfDoc();
+        document.getElementById('pdfModal').style.display = 'none';
         pages = []; currentPageIndex = 0;
         zones = []; manualItems = []; rowCounter = 0;
         undoStack = []; redoStack = [];
         updateUndoRedoButtons();
         img = new Image();
         pdfTexts = [];
-        document.getElementById('clientName').value = '';
-        document.getElementById('clientAddress').value = '';
+        resetProjectDefaults();
         document.getElementById('invoiceDate').value = todayLocal();
-        document.getElementById('wasteSlider').value = 10;
-        currentWastePercent = 10; lastWallH = 2800;
-        document.getElementById('wasteLabel').innerText = '10%';
         document.getElementById('emptyState').style.display = 'block';
         canvas.style.display = 'none';
         updatePagerUI();
@@ -1453,7 +1495,6 @@
         canvas.addEventListener('pointermove', handlePointerMove);
         canvas.addEventListener('pointerup', handlePointerUp);
         canvas.addEventListener('pointercancel', handlePointerUp);
-        canvas.addEventListener('pointerleave', handlePointerUp);
         canvas.addEventListener('dblclick', finishPolygon);
         initToolPanelDrag();
         canvas.addEventListener('contextmenu', (e) => {
@@ -1507,7 +1548,7 @@
         try { await initDB(); } catch (e) { console.warn('initDB:', e); }
         populateSelects();
         updatePrintHeader();
-        let projects = JSON.parse(localStorage.getItem('forone_projects_list') || '[]');
+        let projects = getProjectList();
         if (projects.length === 0) createNewProject();
         else renderProjectsList();
     };
@@ -1601,10 +1642,13 @@
     /* ============ ИНСТРУМЕНТЫ ============ */
     function setTool(tool) {
         currentTool = tool;
-        document.querySelectorAll('.floating-tools .tool-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.floating-tools .tool-btn').forEach(b => {
+            b.classList.remove('active');
+            b.setAttribute('aria-pressed', 'false');
+        });
         const map = { panel: 'btnPanel', custom: 'btnPoly', louver: 'btnLouver', move: 'btnMove' };
         const btn = document.getElementById(map[tool]);
-        if (btn) btn.classList.add('active');
+        if (btn) { btn.classList.add('active'); btn.setAttribute('aria-pressed', 'true'); }
         const louverSettings = document.getElementById('louverSettings');
         if (tool === 'louver') louverSettings.style.display = 'flex';
         else louverSettings.style.display = 'none';
@@ -1613,6 +1657,12 @@
     }
 
     /* ============ ЗАГРУЗКА PDF ============ */
+    async function destroyCurrentPdfDoc() {
+        const doc = currentPdfDoc;
+        currentPdfDoc = null;
+        if (!doc || typeof doc.destroy !== 'function') return;
+        try { await doc.destroy(); } catch (err) { console.warn('destroy PDF:', err); }
+    }
     /* ============ СТРАНИЦЫ (ПОСТРАНИЧНЫЙ ПРОСМОТР) ============ */
     function pageKey(projectId, i) { return 'page_' + projectId + '_' + i; }
     function zonePageIndex(z) { const p = parseInt(z && z.pg); return Number.isFinite(p) && p >= 0 ? p : 0; }
@@ -1669,10 +1719,19 @@
                 const sig = n + ':' + pages.map(p => p.label).join(',');
                 if (strip.dataset.sig !== sig) {
                     strip.innerHTML = pages.map((p, i) =>
-                        `<div class="page-thumb" data-pg="${i}" title="Страница ${i + 1}"><img src="${p.thumb || p.dataUrl}" alt=""><span>${i + 1}</span></div>`
+                        `<div class="page-thumb${p.missing ? ' unavailable' : ''}" data-pg="${i}" title="Страница ${i + 1}${p.missing ? ' недоступна' : ''}">${p.missing ? '<span class="page-missing">Нет изображения</span>' : `<img src="${p.thumb || p.dataUrl}" alt="">`}<span>${i + 1}</span></div>`
                     ).join('');
                     strip.querySelectorAll('.page-thumb').forEach(el => {
                         el.onclick = () => gotoPage(parseInt(el.dataset.pg, 10));
+                        el.setAttribute('role', 'button');
+                        el.setAttribute('tabindex', '0');
+                        el.setAttribute('aria-label', 'Страница ' + (parseInt(el.dataset.pg, 10) + 1));
+                        el.onkeydown = (event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                el.click();
+                            }
+                        };
                     });
                     strip.dataset.sig = sig;
                 }
@@ -1693,6 +1752,13 @@
         const p = pages[currentPageIndex];
         pdfTexts = Array.isArray(p.texts) ? p.texts : [];
         updatePagerUI();
+        if (!p.dataUrl) {
+            if (renderRequestId !== pageRenderRequestId) return;
+            resetCanvasView();
+            renderList();
+            updateStats();
+            return;
+        }
         await new Promise(resolve => {
             const done = () => {
                 img.onload = null; img.onerror = null;
@@ -1735,23 +1801,47 @@
         await showPage(0);
         calculate();
         if (currentProjectId) {
-            deleteImageFromDB('image_' + currentProjectId);
-            for (let i = pages.length; i < oldCount; i++) deleteImageFromDB(pageKey(currentProjectId, i));
-            for (let i = 0; i < pages.length; i++) saveImageToDB(pages[i].dataUrl, pageKey(currentProjectId, i));
+            await deleteImageFromDB('image_' + currentProjectId);
+            await Promise.all(Array.from({ length: Math.max(0, oldCount - pages.length) }, (_, n) =>
+                deleteImageFromDB(pageKey(currentProjectId, pages.length + n))
+            ));
+            await Promise.all(pages.map((p, i) => p.dataUrl ? saveImageToDB(p.dataUrl, pageKey(currentProjectId, i)) : Promise.resolve()));
         }
         scheduleSave();
         return true;
     }
     async function deleteAllPageImages(projectId) {
         if (!projectId) return;
-        await deleteImageFromDB('image_' + projectId);
-        for (let i = 0; i < 100; i++) deleteImageFromDB(pageKey(projectId, i));
+        try {
+            if (!db) await initDB();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(DB_STORE, 'readwrite');
+                const store = tx.objectStore(DB_STORE);
+                const keysRequest = store.getAllKeys();
+                keysRequest.onsuccess = () => {
+                    const prefix = 'page_' + projectId + '_';
+                    keysRequest.result
+                        .filter(key => key === 'image_' + projectId || String(key).startsWith(prefix))
+                        .forEach(key => store.delete(key));
+                };
+                keysRequest.onerror = () => reject(keysRequest.error);
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error);
+            });
+        } catch (err) {
+            console.warn('deleteAllPageImages:', err);
+        }
     }
-    function showZonePage(i) {
+    async function showZonePage(i) {
         const z = zones[i];
         if (!z) return;
         const pg = zonePageIndex(z);
-        if (pg !== currentPageIndex && pages[pg]) { showPage(pg); return; }
+        if (pg !== currentPageIndex && pages[pg]) {
+            await showPage(pg);
+            if (zones[i]) setListHover(z.id);
+            return;
+        }
         setListHover(z.id);
     }
 
@@ -1778,36 +1868,50 @@
         const file = e.target.files[0];
         if (!file) return;
         if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+            const loadToken = ++fileLoadToken;
+            const isCurrentLoad = () => loadToken === fileLoadToken;
             setFileUploadProgress(0);
             const reader = new FileReader();
             reader.onprogress = (progressEvent) => {
-                if (progressEvent.lengthComputable) setFileUploadProgress(progressEvent.loaded / progressEvent.total * 35);
+                if (isCurrentLoad() && progressEvent.lengthComputable) setFileUploadProgress(progressEvent.loaded / progressEvent.total * 35);
             };
             reader.onload = async (event) => {
                 try {
+                    if (!isCurrentLoad()) return;
                     setFileUploadProgress(40);
                     const typedarray = new Uint8Array(event.target.result);
+                    await destroyCurrentPdfDoc();
+                    if (!isCurrentLoad()) return;
                     currentPdfDoc = await pdfjsLib.getDocument(typedarray).promise;
+                    if (!isCurrentLoad()) { await destroyCurrentPdfDoc(); return; }
                     setFileUploadProgress(55);
                     document.getElementById('pdfModal').style.display = 'block';
                     document.getElementById('pdfThumbnails').innerHTML = '';
                     document.getElementById('pdfStatusText').innerText = 'Загрузка страниц...';
                     document.getElementById('btnLoadPdfPages').disabled = true;
                     document.getElementById('pdfSelectAll').checked = false;
-                    await renderPdfThumbnails(currentPdfDoc, (page, total) => setFileUploadProgress(55 + page / total * 45));
+                    await renderPdfThumbnails(currentPdfDoc, (page, total) => {
+                        if (isCurrentLoad()) setFileUploadProgress(55 + page / total * 45);
+                    });
+                    if (!isCurrentLoad()) return;
                     setFileUploadProgress(100);
                 } catch (err) {
+                    if (!isCurrentLoad()) return;
                     console.error("Ошибка чтения PDF:", err);
+                    document.getElementById('pdfStatusText').innerText = 'Ошибка загрузки страниц. Выберите другой файл или повторите попытку.';
+                    document.getElementById('btnLoadPdfPages').disabled = true;
                     alert("Не удалось прочитать PDF файл.");
                 } finally {
-                    setFileUploadProgress(0, false);
+                    if (isCurrentLoad()) setFileUploadProgress(0, false);
                 }
             };
             reader.onerror = () => {
+                if (!isCurrentLoad()) return;
                 alert('Не удалось прочитать файл.');
                 setFileUploadProgress(0, false);
             };
             reader.onabort = () => {
+                if (!isCurrentLoad()) return;
                 alert('Чтение файла отменено.');
                 setFileUploadProgress(0, false);
             };
@@ -1866,6 +1970,8 @@
     async function loadSelectedPdfPages() {
         try { await loadSelectedPdfPagesImpl(); } catch (err) {
             console.error(err);
+            document.getElementById('pdfModal').style.display = 'block';
+            document.getElementById('pdfStatusText').innerText = 'Ошибка обработки выбранных страниц. Можно повторить загрузку.';
             alert('Не удалось обработать страницы PDF.');
         }
     }
@@ -1873,7 +1979,6 @@
         const checkboxes = document.querySelectorAll('#pdfThumbnails input:checked');
         if (checkboxes.length === 0) return;
         const pagesToLoad = Array.from(checkboxes).map(cb => parseInt(cb.value)).sort((a, b) => a - b);
-        document.getElementById('pdfModal').style.display = 'none';
         // Каждая выбранная страница остаётся отдельной страницей (листаются стрелками),
         // а не склеивается в одну длинную картинку.
         const loadedPages = [];
@@ -1891,6 +1996,8 @@
         }
         pendingTexts = [];
         await setPages(loadedPages);
+        document.getElementById('pdfModal').style.display = 'none';
+        await destroyCurrentPdfDoc();
     }
     async function processLoadedImage(dataUrl, label) {
         await setPages([{ label: label || 1, dataUrl: dataUrl, texts: pendingTexts || [] }]);
@@ -2404,12 +2511,14 @@
         // для строк артикулов — редактируемая цена, только для сметы (не меняет каталог)
         const qty = parseFloat(inp.dataset.qty) || 0;
         const price = parseFloat(inp.value) || 0;
+        if (inp.dataset.priceKey) rowPrices[inp.dataset.priceKey] = price;
         const row = inp.closest('tr');
         if (row) {
             const tc = row.querySelector('.total-cell');
             if (tc) tc.innerText = (qty * price).toLocaleString('ru-RU');
         }
         calculateTotalOnly();
+        scheduleSave();
     }
 
     function calculateTotalOnly() {
@@ -2574,7 +2683,8 @@
             c.panels.forEach(r => {
                 const item = catalog.panels[r.art];
                 const name = item ? item.name : r.art;
-                const price = item ? item[mode] : currentPrices.panel;
+                const priceKey = `panel:${r.art}:${mode}`;
+                const price = Number.isFinite(rowPrices[priceKey]) ? rowPrices[priceKey] : (item ? item[mode] : currentPrices.panel);
                 const sum = r.count * price;
                 const note = (r.count > r.raw) ? `<div style="font-size:10px; color:var(--text-muted);">из них запас: ${r.count - r.raw} шт</div>` : '';
                 html += `<tr>
@@ -2582,7 +2692,7 @@
                     <td>Бамбуковая панель ${esc(name)}${note}${pageBadge(r)}</td>
                     <td style="text-align:center;">${r.count}</td>
                     <td style="text-align:center;">шт</td>
-                    <td style="text-align:right;"><input type="number" class="table-input-price calc-base-price" data-qty="${r.count}" value="${price}" onchange="updateRowPriceInput(this)"></td>
+                    <td style="text-align:right;"><input type="number" class="table-input-price calc-base-price" data-price-key="${esc(priceKey)}" data-qty="${r.count}" value="${price}" onchange="updateRowPriceInput(this)"></td>
                     <td class="total-cell">${sum.toLocaleString('ru-RU')}</td>
                     <td></td>
                 </tr>`;
@@ -2592,7 +2702,8 @@
             c.louvers.forEach(r => {
                 const item = catalog.louvers[r.art];
                 const name = item ? item.name : r.art;
-                const price = item ? item[mode] : currentPrices.louver;
+                const priceKey = `louver:${r.art}:${mode}`;
+                const price = Number.isFinite(rowPrices[priceKey]) ? rowPrices[priceKey] : (item ? item[mode] : currentPrices.louver);
                 const sum = r.count * price;
                 const note = (r.count > r.raw) ? `<div style="font-size:10px; color:var(--text-muted);">из них запас: ${r.count - r.raw} шт</div>` : '';
                 html += `<tr>
@@ -2600,7 +2711,7 @@
                     <td>Лувер ${esc(name)}${note}${pageBadge(r)}</td>
                     <td style="text-align:center;">${r.count}</td>
                     <td style="text-align:center;">шт</td>
-                    <td style="text-align:right;"><input type="number" class="table-input-price calc-base-price" data-qty="${r.count}" value="${price}" onchange="updateRowPriceInput(this)"></td>
+                    <td style="text-align:right;"><input type="number" class="table-input-price calc-base-price" data-price-key="${esc(priceKey)}" data-qty="${r.count}" value="${price}" onchange="updateRowPriceInput(this)"></td>
                     <td class="total-cell">${sum.toLocaleString('ru-RU')}</td>
                     <td></td>
                 </tr>`;
@@ -2708,7 +2819,8 @@
                 const price = priceIn ? priceIn.value : cells[4].textContent.trim().replace(/\s/g, '');
                 const sum = cells[5].textContent.trim().replace(/\s/g, '');
                 rows.push([rowNum++, name, qty, unit, price, sum]);
-                grand += parseFloat(sum) || 0;
+                const numericSum = String(sum).replace(',', '.').replace(/[^\d.-]/g, '');
+                grand += parseFloat(numericSum) || 0;
             });
             rows.push(['', 'ИТОГО', '', '', '', grand]);
             const csv = '\uFEFF' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n');
@@ -2728,7 +2840,7 @@
             saveState();
             const state = getStateForSave();
             if (img.src && img.src.startsWith('data:')) state.imageDataUrl = img.src;
-            if (pages.length) state.pageImages = pages.map(p => p.dataUrl);
+            if (pages.length) state.pageImages = pages.map((p, index) => ({ index, dataUrl: p.dataUrl || null }));
             downloadTextFile(JSON.stringify(state, null, 2),
                 `Проект_${(document.getElementById('clientName').value || 'клиент').replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.json`,
                 'application/json');
@@ -2743,18 +2855,24 @@
             const items = Array.isArray(data) ? data : (data && Array.isArray(data.projects) ? data.projects : [data]);
             const valid = items.filter(st => st && typeof st === 'object' && (st.zones || st.manualItems || st.clientName !== undefined));
             if (!valid.length) throw new Error('файл не похож на проект FORONE');
-            const projects = JSON.parse(localStorage.getItem('forone_projects_list') || '[]');
+            const projects = getProjectList();
             let lastId = null;
             for (let i = 0; i < valid.length; i++) {
                 const st = valid[i];
                 const id = 'proj_' + (Date.now() + i);
                 const image = typeof st.imageDataUrl === 'string' && st.imageDataUrl.startsWith('data:image/') ? st.imageDataUrl : null;
-                const pageImages = Array.isArray(st.pageImages) ? st.pageImages.filter(d => typeof d === 'string' && d.startsWith('data:image/')) : [];
+                const pageImages = Array.isArray(st.pageImages) ? st.pageImages.map((entry, fallbackIndex) => {
+                    if (typeof entry === 'string') return { index: fallbackIndex, dataUrl: entry };
+                    return { index: Number.isInteger(entry && entry.index) ? entry.index : fallbackIndex, dataUrl: entry && entry.dataUrl };
+                }).filter(entry => entry.index >= 0 && typeof entry.dataUrl === 'string' && entry.dataUrl.startsWith('data:image/')) : [];
                 const total = st._total;
                 delete st.imageDataUrl; delete st._total; delete st.pageImages;
                 if (pageImages.length) {
-                    for (let pi = 0; pi < pageImages.length; pi++) await saveImageToDB(pageImages[pi], pageKey(id, pi));
-                    if (!Array.isArray(st.pages) || !st.pages.length) st.pages = pageImages.map((_, pi) => ({ label: pi + 1 }));
+                    for (const entry of pageImages) await saveImageToDB(entry.dataUrl, pageKey(id, entry.index));
+                    if (!Array.isArray(st.pages) || !st.pages.length) {
+                        const maxIndex = Math.max(...pageImages.map(entry => entry.index));
+                        st.pages = Array.from({ length: maxIndex + 1 }, (_, pi) => ({ label: pi + 1 }));
+                    }
                 }
                 localStorage.setItem('forone_proj_' + id, JSON.stringify(st));
                 if (image) await saveImageToDB(image, 'image_' + id);
@@ -2989,7 +3107,7 @@
             const wallW0 = parseFloat(document.getElementById('wallW').value) || 3000;
             const wallH0 = parseFloat(document.getElementById('wallH').value) || 2800;
             if (!scale) { scale = 0; how = 'по размерам стены (приблизительно)'; }
-            const candidates = rects.filter(r => !manualZones.some(z => iouRect({ x: z.x, y: z.y, w: z.w, h: z.h }, r) > 0.5)).slice(0, 30);
+            const candidates = rects.filter(r => !manualZones.some(z => iouRect({ x: z.x, y: z.y, w: z.w, h: z.h }, r) > 0.5));
             if (!candidates.length && !prevAuto.length) {
                 if (!silent) alert("Новых панелей не найдено.");
                 return { page: detectionPageIndex, recognized: 0, skipped: true };

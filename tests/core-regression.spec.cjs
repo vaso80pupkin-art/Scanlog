@@ -1,0 +1,66 @@
+const { test, expect } = require('@playwright/test');
+const fs = require('node:fs/promises');
+
+async function openApp(page) {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#editorView')).toBeVisible();
+}
+
+test.describe('Регрессии состояния проекта', () => {
+  test('повреждённый список проектов не ломает запуск', async ({ page }) => {
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await page.addInitScript(() => localStorage.setItem('forone_projects_list', '{')); 
+    await openApp(page);
+    expect(pageErrors).toEqual([]);
+    await expect(page.locator('#clientName')).toBeVisible();
+  });
+
+  test('полный сброс возвращает все параметры к значениям по умолчанию', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(async () => {
+      window.confirm = () => true;
+      document.getElementById('wallW').value = '7777';
+      document.getElementById('wallH').value = '6666';
+      document.getElementById('invoiceNum').value = 'changed';
+      document.getElementById('priceMode').value = 'partner';
+      document.getElementById('panelType').value = 'H006-H';
+      document.getElementById('louverWidth').value = 'H006-H';
+      await clearState();
+    });
+    await expect(page.locator('#wallW')).toHaveValue('3000');
+    await expect(page.locator('#wallH')).toHaveValue('2800');
+    await expect(page.locator('#invoiceNum')).toHaveValue('4967');
+    await expect(page.locator('#priceMode')).toHaveValue('retail');
+    await expect(page.locator('#panelType')).toHaveValue('K01-127X');
+    await expect(page.locator('#louverWidth')).toHaveValue('K01-17N');
+  });
+
+  test('ручная цена основной строки сохраняется после пересчёта', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      zones = [{ id: 'z-regression', type: 'panel', x: 0, y: 0, w: 100, h: 100,
+        realWidth: 1000, realHeight: 1000, qty: 1, pg: 0, auto: 0 }];
+      calculate();
+    });
+    const price = page.locator('#invoiceBody .calc-base-price').first();
+    await price.fill('12345');
+    await price.dispatchEvent('change');
+    await page.evaluate(() => calculate());
+    await expect(price).toHaveValue('12345');
+  });
+
+  test('CSV считает дробный итог без потери десятичной части', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      manualItems = [{ id: 'm_1', name: 'Дробная позиция', qty: 1, unit: 'шт', price: 0.5 }];
+      calculate();
+    });
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: /CSV/ }).click();
+    const download = await downloadPromise;
+    const content = await fs.readFile(await download.path(), 'utf8');
+    const totalLine = content.trim().split('\n').at(-1);
+    expect(totalLine).toContain('22000.5');
+  });
+});
