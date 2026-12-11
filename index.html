@@ -383,6 +383,7 @@
                     <button class="btn-action" id="btnUndo" onclick="undo()" title="Шаг назад (Ctrl+Z)" disabled><i class="fas fa-arrow-left"></i></button>
                     <button class="btn-action" id="btnRedo" onclick="redo()" title="Шаг вперёд (Ctrl+Y)" disabled><i class="fas fa-arrow-right"></i></button>
                     <button class="btn-action" id="btnAutoDetect" onclick="autoDetectPanels()" title="Распознать панели и размеры по PDF"><i class="fas fa-magic" style="color:var(--accent)"></i> <span>Распознать</span></button>
+                    <button class="btn-action" id="btnBatchDetect" onclick="batchAutoDetectPanels()" title="Распознать все загруженные страницы"><i class="fas fa-layer-group" style="color:var(--accent)"></i> <span>Распознать все</span></button>
                     <button class="btn-action learning-action" onclick="document.getElementById('learningFileInput').click()" title="Загрузить scanlog-learning.json" aria-label="Загрузить файл обучения"><i class="fas fa-folder-open"></i> <span>Загрузить обучение</span></button>
                     <button class="btn-action learning-action" id="btnDownloadLearning" onclick="downloadLearningFile()" title="Скачать scanlog-learning.json" aria-label="Скачать файл обучения"><i class="fas fa-download"></i> <span>Скачать обучение</span></button>
                     <span class="learning-status" id="learningFileStatus" aria-live="polite">Обучение: файл не загружен</span>
@@ -1524,9 +1525,9 @@
             }
         }
     }
-    async function showPage(index) {
+    async function showPage(index, forceDuringRecognition = false) {
         if (!pages.length) { resetCanvasView(); updatePagerUI(); return; }
-        if (recognitionInProgress && index !== currentPageIndex) return;
+        if (recognitionInProgress && index !== currentPageIndex && !forceDuringRecognition) return;
         currentPageIndex = Math.max(0, Math.min(pages.length - 1, index));
         const renderRequestId = ++pageRenderRequestId;
         resetPageInteraction();
@@ -2740,16 +2741,22 @@
         a.forEach(o => pdfTexts.push({ s: o.text, x: o.bbox.x0, y: o.bbox.y0, w: o.bbox.x1 - o.bbox.x0, h: o.bbox.y1 - o.bbox.y0, ocr: 1 }));
         b.forEach(o => pdfTexts.push({ s: o.text, x: o.bbox.y0, y: H - o.bbox.x1, w: o.bbox.y1 - o.bbox.y0, h: o.bbox.x1 - o.bbox.x0, ocr: 1 }));
     }
-    async function autoDetectPanels() {
+    async function autoDetectPanels(options = {}) {
+        const internal = options.internal === true;
+        const silent = options.silent === true;
         if (!img.src || !img.width) { alert("Сначала загрузите PDF-развёртку."); return; }
-        if (recognitionInProgress) return;
+        if (recognitionInProgress && !internal) return;
         const detectionPageIndex = currentPageIndex;
-        recognitionInProgress = true;
+        if (!internal) recognitionInProgress = true;
         updatePagerUI();
         const btn = document.getElementById('btnAutoDetect');
+        const batchBtn = document.getElementById('btnBatchDetect');
         const originalText = btn.innerHTML;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Анализ...</span>';
-        btn.disabled = true;
+        if (!internal) {
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Анализ...</span>';
+            btn.disabled = true;
+            if (batchBtn) batchBtn.disabled = true;
+        }
         try {
             const W = img.width, H = img.height;
             const cvs = document.createElement('canvas'); cvs.width = W; cvs.height = H;
@@ -2762,15 +2769,15 @@
             const manualZones = pageZones.filter(z => !z.auto);
             const prevAuto = pageZones.filter(z => z.auto);
             if (!rects.length) {
-                if (prevAuto.length && confirm('Контуры панелей не найдены. Удалить прежние распознанные зоны этой страницы?\nРучные зоны останутся.')) {
+                if (!silent && prevAuto.length && confirm('Контуры панелей не найдены. Удалить прежние распознанные зоны этой страницы?\nРучные зоны останутся.')) {
                     pushHistory();
                     const staleIds = new Set(prevAuto.map(z => z.id));
                     zones = zones.filter(z => !staleIds.has(z.id));
                     renderList(); calculate(); redrawCanvas(); scheduleSave();
-                } else {
+                } else if (!silent) {
                     alert("Контуры панелей не найдены. Обведите панели инструментом «Панель» вручную.");
                 }
-                return;
+                return { page: detectionPageIndex, recognized: 0, skipped: true };
             }
             let scale = scaleFromTexts(rects), how = 'из текста чертежа';
             if (!scale) {
@@ -2778,14 +2785,19 @@
             }
             if (!scale) {
                 const widest = rects.reduce((a, b) => b.w > a.w ? b : a);
-                const v = parseFloat(prompt('Размеры в чертеже не распознаны. Введите реальную ширину самой широкой найденной панели, мм:', ''));
-                if (v > 0) { scale = v / widest.w; how = 'калибровка по вашей ширине'; }
+                if (!silent) {
+                    const v = parseFloat(prompt('Размеры в чертеже не распознаны. Введите реальную ширину самой широкой найденной панели, мм:', ''));
+                    if (v > 0) { scale = v / widest.w; how = 'калибровка по вашей ширине'; }
+                }
             }
             const wallW0 = parseFloat(document.getElementById('wallW').value) || 3000;
             const wallH0 = parseFloat(document.getElementById('wallH').value) || 2800;
             if (!scale) { scale = 0; how = 'по размерам стены (приблизительно)'; }
             const candidates = rects.filter(r => !manualZones.some(z => iouRect({ x: z.x, y: z.y, w: z.w, h: z.h }, r) > 0.5)).slice(0, 30);
-            if (!candidates.length && !prevAuto.length) { alert("Новых панелей не найдено."); return; }
+            if (!candidates.length && !prevAuto.length) {
+                if (!silent) alert("Новых панелей не найдено.");
+                return { page: detectionPageIndex, recognized: 0, skipped: true };
+            }
             pushHistory();
             const st = readStamp(), info = [];
             // Артикул: из штампа чертежа, иначе — выбранный в списке
@@ -2860,21 +2872,84 @@
             if (matched.length) parts.push(`обновлено: ${matched.length}`);
             if (added.length) parts.push(`добавлено: ${added.length}`);
             if (stale.length) parts.push(`убрано: ${stale.length}`);
-            alert(parts.join(', ') + (pages.length > 1 ? ` (страница ${detectionPageIndex + 1})` : '') + `. Размеры: ${how}.\n` +
-                (matched.length ? 'Ваши правки размеров и количества сохранены.\n' : '') +
-                (manualZones.length ? `Ручные зоны не затронуты: ${manualZones.length}.\n` : '') +
-                (info.length ? info.join('\n') + '\n' : '') +
-                (st.notes.length ? 'Примечания: ' + st.notes.join('; ') + '\n' : '') +
-                'Проверьте обводку и числа в списке.');
+            if (!silent) {
+                alert(parts.join(', ') + (pages.length > 1 ? ` (страница ${detectionPageIndex + 1})` : '') + `. Размеры: ${how}.\n` +
+                    (matched.length ? 'Ваши правки размеров и количества сохранены.\n' : '') +
+                    (manualZones.length ? `Ручные зоны не затронуты: ${manualZones.length}.\n` : '') +
+                    (info.length ? info.join('\n') + '\n' : '') +
+                    (st.notes.length ? 'Примечания: ' + st.notes.join('; ') + '\n' : '') +
+                    'Проверьте обводку и числа в списке.');
+            }
+            return { page: detectionPageIndex, recognized: candidates.length, added: added.length, updated: matched.length };
         } catch (err) {
             console.error("Ошибка распознавания:", err);
-            alert("Произошла ошибка при анализе чертежа.");
+            if (!silent) alert("Произошла ошибка при анализе чертежа.");
+            return { page: detectionPageIndex, recognized: 0, error: true };
         } finally {
+            if (!internal) {
+                recognitionInProgress = false;
+                updatePagerUI();
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+                if (batchBtn) batchBtn.disabled = false;
+            }
+        }
+    }
+
+    async function batchAutoDetectPanels() {
+        if (!pages.length) {
+            alert('Сначала загрузите PDF и выберите хотя бы одну страницу.');
+            return;
+        }
+        if (recognitionInProgress) return;
+        if (!confirm(`Распознать все загруженные страницы (${pages.length})?\nСуществующие ручные зоны и исправления размеров сохранятся.`)) return;
+
+        const originalPage = currentPageIndex;
+        const btn = document.getElementById('btnAutoDetect');
+        const batchBtn = document.getElementById('btnBatchDetect');
+        const originalBatchText = batchBtn ? batchBtn.innerHTML : '';
+        const originalDetectText = btn ? btn.innerHTML : '';
+        const summary = { processed: 0, recognized: 0, added: 0, updated: 0, skipped: 0, errors: 0 };
+
+        recognitionInProgress = true;
+        if (btn) btn.disabled = true;
+        if (batchBtn) {
+            batchBtn.disabled = true;
+            batchBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>0/' + pages.length + '</span>';
+        }
+        updatePagerUI();
+
+        try {
+            for (let i = 0; i < pages.length; i++) {
+                if (batchBtn) batchBtn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> <span>${i + 1}/${pages.length}</span>`;
+                await showPage(i, true);
+                const result = await autoDetectPanels({ internal: true, silent: true });
+                summary.processed++;
+                if (!result || result.skipped) summary.skipped++;
+                if (result && result.error) summary.errors++;
+                if (result) {
+                    summary.recognized += result.recognized || 0;
+                    summary.added += result.added || 0;
+                    summary.updated += result.updated || 0;
+                }
+                // Передать управление браузеру, чтобы обновились холст и прогресс.
+                await new Promise(resolve => setTimeout(resolve, 0));
+            }
+        } finally {
+            await showPage(originalPage, true);
             recognitionInProgress = false;
             updatePagerUI();
-            btn.innerHTML = originalText;
-            btn.disabled = false;
+            if (btn) { btn.disabled = false; btn.innerHTML = originalDetectText; }
+            if (batchBtn) { batchBtn.disabled = false; batchBtn.innerHTML = originalBatchText; }
+            renderList(); calculate(); redrawCanvas(); scheduleSave();
         }
+
+        alert(`Пакетная обработка завершена.\n` +
+            `Обработано страниц: ${summary.processed} из ${pages.length}.\n` +
+            `Распознано областей: ${summary.recognized}. Добавлено: ${summary.added}. Обновлено: ${summary.updated}.\n` +
+            (summary.skipped ? `Без новых контуров: ${summary.skipped}.\n` : '') +
+            (summary.errors ? `Ошибок: ${summary.errors}.\n` : '') +
+            'Итоговая таблица пересчитана по всем страницам.');
     }
 </script>
 
