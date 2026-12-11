@@ -111,8 +111,10 @@
         .theme-brand .canvas-container { background-color: var(--bg-dark); background-image: var(--brand-logo-bg), radial-gradient(var(--border) 1px, transparent 1px); background-size: 60% auto, 20px 20px; background-position: center center, top left; background-repeat: no-repeat, repeat; }
         .floating-tools-wrapper { position: absolute; top: 20px; left: 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; z-index: 30; cursor: grab; touch-action: none; user-select: none; transform: scale(var(--tool-panel-scale, 1)); transform-origin: top left; }
         .floating-tools-wrapper.dragging { cursor: grabbing; }
-        .floating-tools { background: rgba(28, 31, 38, 0.9); border: 1px solid var(--border); padding: 6px; border-radius: 10px; display: flex; flex-direction: row; gap: 6px; box-shadow: 0 5px 20px var(--shadow); backdrop-filter: blur(10px); }
+        .floating-tools { position: relative; background: rgba(28, 31, 38, 0.9); border: 1px solid var(--border); padding: 6px; border-radius: 10px; display: flex; flex-direction: row; gap: 6px; box-shadow: 0 5px 20px var(--shadow); backdrop-filter: blur(10px); }
         .theme-light .floating-tools, .theme-brand .floating-tools { background: rgba(255, 255, 255, 0.95); }
+        .tool-panel-scale-toggle { position: absolute; top: 2px; right: 2px; z-index: 2; width: 16px; height: 16px; padding: 0; border: 0; background: transparent; color: var(--text-muted); font-size: 13px; line-height: 16px; cursor: pointer; }
+        .tool-panel-scale-toggle:hover { color: var(--accent); }
         .floating-tools .tool-btn { width: 36px; height: 36px; border-radius: 7px; display: flex; flex-direction: column; gap: 3px; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; font-size: 8px; font-weight: 600; color: var(--text-main); cursor: pointer; white-space: nowrap; }
         .floating-tools .tool-btn:hover { background: var(--bg-input); }
         .floating-tools .tool-btn.active { background: var(--glow); border-color: var(--accent); color: var(--accent); }
@@ -186,10 +188,12 @@
         .theme-switcher { margin-top: auto; padding: 15px 20px; border-top: 1px solid var(--border); background: var(--bg-dark); }
         .theme-switcher label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; margin-bottom: 10px; display: block; }
         .theme-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-        .tool-panel-scale { margin-top: 15px; }
-        .tool-panel-scale label { text-transform: none; margin-bottom: 6px; }
+        .tool-panel-scale { display: none; flex-direction: column; gap: 4px; width: 190px; padding: 6px 8px; background: rgba(28, 31, 38, 0.9); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 5px 20px var(--shadow); }
+        .tool-panel-scale.open { display: flex; }
+        .theme-light .tool-panel-scale, .theme-brand .tool-panel-scale { background: rgba(255, 255, 255, 0.95); }
+        .tool-panel-scale label { margin: 0; color: var(--text-muted); font-size: 10px; text-transform: none; }
         .tool-panel-scale-value { color: var(--accent); font-weight: 700; }
-        .tool-panel-scale input[type="range"] { width: 100%; height: 20px; padding: 0; accent-color: var(--accent); cursor: pointer; }
+        .tool-panel-scale input[type="range"] { width: 100%; height: 16px; padding: 0; accent-color: var(--accent); cursor: pointer; }
         .t-btn { width: 24px; height: 24px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
         .t-btn:hover { transform: scale(1.1); }
         .t-btn.active { border-color: var(--text-main); box-shadow: 0 0 10px var(--text-main); }
@@ -406,10 +410,6 @@
                     <div class="t-btn b5" onclick="setTheme('theme-golden', this)" title="Золото (Golden)"></div>
                     <div class="t-btn b6" onclick="setTheme('theme-brand', this)" title="Фирменная (FORONE)"></div>
                 </div>
-                <div class="tool-panel-scale">
-                    <label for="toolPanelScale">Масштаб панели инструментов: <span class="tool-panel-scale-value" id="toolPanelScaleValue">100%</span></label>
-                    <input type="range" id="toolPanelScale" min="60" max="140" value="100" step="5" oninput="setToolPanelScale(this.value)">
-                </div>
             </div>
         </div>
 
@@ -438,7 +438,12 @@
             </div>
             <div class="canvas-container" id="canvasContainer">
                 <div class="floating-tools-wrapper">
+                    <div class="tool-panel-scale" id="toolPanelScaleControl" hidden>
+                        <label for="toolPanelScale">Масштаб панели: <span class="tool-panel-scale-value" id="toolPanelScaleValue">100%</span></label>
+                        <input type="range" id="toolPanelScale" min="60" max="140" value="100" step="5" oninput="setToolPanelScale(this.value)">
+                    </div>
                     <div class="floating-tools">
+                        <button type="button" class="tool-panel-scale-toggle" id="toolPanelScaleToggle" onclick="toggleToolPanelScaleControl()" aria-expanded="false" aria-controls="toolPanelScaleControl" aria-label="Показать масштаб панели" title="Показать масштаб панели">▾</button>
                         <div class="tool-btn active" id="btnPanel" role="button" tabindex="0" aria-pressed="true" onclick="setTool('panel')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('panel')}" title="Панель"><i class="fas fa-square"></i><span>Панель</span></div>
                         <div class="tool-btn" id="btnPoly" role="button" tabindex="0" aria-pressed="false" onclick="setTool('custom')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('custom')}" title="Лассо"><i class="fas fa-draw-polygon"></i><span>Лассо</span></div>
                         <div class="tool-btn" id="btnLouver" role="button" tabindex="0" aria-pressed="false" onclick="setTool('louver')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('louver')}" title="Лувер"><i class="fas fa-bars"></i><span>Лувер</span></div>
@@ -639,6 +644,18 @@
             if (Number.isFinite(value)) saved = value;
         } catch (_) {}
         applyToolPanelScale(saved, false);
+    }
+    function toggleToolPanelScaleControl() {
+        const control = document.getElementById('toolPanelScaleControl');
+        const toggle = document.getElementById('toolPanelScaleToggle');
+        if (!control || !toggle) return;
+        const isOpen = !control.hidden;
+        control.hidden = isOpen;
+        control.classList.toggle('open', !isOpen);
+        toggle.setAttribute('aria-expanded', String(!isOpen));
+        toggle.setAttribute('aria-label', isOpen ? 'Показать масштаб панели' : 'Скрыть масштаб панели');
+        toggle.title = isOpen ? 'Показать масштаб панели' : 'Скрыть масштаб панели';
+        toggle.textContent = isOpen ? '▾' : '▴';
     }
 
     /* ============ КАТАЛОГ ============ */
