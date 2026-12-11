@@ -3681,6 +3681,28 @@
         }
         return o;
     }
+    function detectPanelComponentContour(labels, label, gw, gh, g, x1, y1, x2, y2) {
+        const left = [], right = [];
+        let previousLeft = null, previousRight = null;
+        for (let y = y1; y <= y2; y++) {
+            let minX = gw, maxX = -1;
+            for (let x = x1; x <= x2; x++) {
+                if (labels[y * gw + x] !== label) continue;
+                minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+            }
+            if (maxX < 0) continue;
+            if (previousLeft === null || minX !== previousLeft) left.push({ x: minX * g, y: y * g });
+            if (previousRight === null || maxX !== previousRight) right.push({ x: maxX * g, y: y * g });
+            previousLeft = minX; previousRight = maxX;
+        }
+        if (left.length < 2 || right.length < 2) return null;
+        const lastY = y2 * g;
+        if (left[left.length - 1].y !== lastY) left.push({ x: previousLeft * g, y: lastY });
+        if (right[right.length - 1].y !== lastY) right.push({ x: previousRight * g, y: lastY });
+        const points = autoContourOrthogonal(left.concat(right.reverse()), Math.max(6, g * 3));
+        if (points.length < 4) return null;
+        return points;
+    }
     function detectPanelRects(imgData, W, H) {
         const d = imgData.data, g = Math.max(1, Math.round(Math.max(W, H) / 1200)), gw = Math.ceil(W / g), gh = Math.ceil(H / g);
         const col = autoLineColor(d), t2 = 70 * 70, m = new Uint8Array(gw * gh);
@@ -3743,7 +3765,11 @@
                     ];
                     if (Math.min(...sides) < 0.2 || sides.reduce((a, b) => a + b, 0) / sides.length < 0.42) continue;
                     const X = Math.max(0, (x1 - r) * g), Y = Math.max(0, (y1 - r) * g);
-                    res.push({ x: X, y: Y, w: Math.min(W - X, (bw + 2 * r) * g), h: Math.min(H - Y, (bh + 2 * r) * g), fill: cnt / (bw * bh) });
+                    const w = Math.min(W - X, (bw + 2 * r) * g), h = Math.min(H - Y, (bh + 2 * r) * g);
+                    const componentPoints = detectPanelComponentContour(lab, n, gw, gh, g, x1, y1, x2, y2);
+                    const polygonArea = componentPoints ? autoContourPolygonArea(componentPoints) : 0;
+                    const polygonIsUseful = componentPoints && componentPoints.length >= 6 && polygonArea < (w * h * 0.97);
+                    res.push({ x: X, y: Y, w, h, fill: cnt / (bw * bh), isPoly: !!polygonIsUseful, points: polygonIsUseful ? componentPoints : null });
                 }
             }
             res.forEach(o => {
@@ -3757,6 +3783,7 @@
         found.sort((a, b) => a.x - b.x || a.y - b.y);
         return found;
     }
+    detectPanelRects.geometryVersion = 2;
     function textNumbers() {
         return pdfTexts.map(t => t.s.replace(/\s/g, '')).filter(s => /^\d{3,5}$/.test(s)).map(Number).filter(n => n >= 100);
     }
@@ -3990,8 +4017,9 @@
         try {
             const W = img.width, H = img.height;
             const pageRecord = pages[detectionPageIndex];
-            const cachedRects = pageRecord && Array.isArray(pageRecord.geometryRects)
-                ? pageRecord.geometryRects.map(r => ({ ...r }))
+            const geometryVersion = detectPanelRects.geometryVersion || 1;
+            const cachedRects = pageRecord && Array.isArray(pageRecord.geometryRects) && pageRecord.geometryVersion === geometryVersion
+                ? pageRecord.geometryRects.map(r => ({ ...r, points: r.points ? r.points.map(p => ({ ...p })) : null }))
                 : null;
             let rects = cachedRects;
             if (!rects) {
@@ -3999,7 +4027,10 @@
                 const c = cvs.getContext('2d', { willReadFrequently: true });
                 c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H); c.drawImage(img, 0, 0);
                 rects = detectPanelRects(c.getImageData(0, 0, W, H), W, H);
-                if (pageRecord) pageRecord.geometryRects = rects.map(r => ({ ...r }));
+                if (pageRecord) {
+                    pageRecord.geometryRects = rects.map(r => ({ ...r }));
+                    pageRecord.geometryVersion = geometryVersion;
+                }
             }
             // Повторное распознавание обновляет прежние авто-зоны этой страницы, а не добавляет дубли.
             // Ручные зоны (нарисованные инструментами) не трогаем.
@@ -4103,6 +4134,8 @@
                     usedCandidates.add(best);
                     const r = candidates[best];
                     z.x = r.x; z.y = r.y; z.w = r.w; z.h = r.h;
+                    z.isPoly = !!r.isPoly;
+                    z.points = r.isPoly && r.points ? r.points.map(p => ({ ...p })) : null;
                     applyAutoMaterial(z, materialForCandidate(best));
                     matched.push(z);
                 } else {
@@ -4124,7 +4157,7 @@
                     x: r.x, y: r.y, w: r.w, h: r.h,
                     realWidth: scale ? snapToText(r.w * scale) : Math.round((r.w / img.width) * wallW0),
                     realHeight: scale ? snapToText(r.h * scale) : Math.round((r.h / img.height) * wallH0),
-                    isPoly: false, qty: 1,
+                    isPoly: !!r.isPoly, points: r.isPoly && r.points ? r.points.map(p => ({ ...p })) : null, qty: 1,
                     pg: detectionPageIndex, auto: 1,
                     dimensionSource: scale ? 'scale' : 'geometry',
                     panelArt: materialForCandidate(i).type === 'panel' ? materialForCandidate(i).art : null,
@@ -4147,7 +4180,7 @@
                         y: template.y + (i - candidates.length + 1) * 20,
                         w: template.w, h: template.h,
                         realWidth: template.realWidth, realHeight: template.realHeight,
-                        isPoly: false, qty: 1, pg: detectionPageIndex, auto: 1, materialOnly: 1,
+                        isPoly: !!template.isPoly, points: template.isPoly && template.points ? template.points.map(p => ({ x: p.x + (i - candidates.length + 1) * 20, y: p.y + (i - candidates.length + 1) * 20 })) : null, qty: 1, pg: detectionPageIndex, auto: 1, materialOnly: 1,
                         dimensionSource: 'copied',
                         panelArt: material.type === 'panel' ? material.art : null,
                         louverArt: material.type === 'louver' ? material.art : null
