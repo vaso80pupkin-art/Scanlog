@@ -1,0 +1,94 @@
+const { test, expect } = require('@playwright/test');
+test.describe.configure({ mode: 'serial' });
+
+test('разбирает несколько панелей и луверов из нижнего левого штампа', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    Object.defineProperty(img, 'width', { value: 1000, configurable: true });
+    Object.defineProperty(img, 'height', { value: 1000, configurable: true });
+    pdfTexts = [
+      { s: 'Панель: K01-127X', x: 40, y: 720, w: 220, h: 16, ocr: 0 },
+      { s: 'Панель: H006-H', x: 40, y: 748, w: 180, h: 16, ocr: 0 },
+      { s: 'Лувер: K01-17N', x: 40, y: 776, w: 170, h: 16, ocr: 0 },
+      { s: 'Лувер: K01-17N#160GS', x: 40, y: 804, w: 220, h: 16, ocr: 0 }
+    ];
+    return readStamp().materials;
+  });
+  expect(result).toEqual([
+    { type: 'panel', art: 'K01-127X', raw: 'K01-127X' },
+    { type: 'panel', art: 'H006-H', raw: 'H006-H' },
+    { type: 'louver', art: 'K01-17N', raw: 'K01-17N' },
+    { type: 'louver', art: 'K01-17N#160GS', raw: 'K01-17N#160GS' }
+  ]);
+});
+
+test('назначает разные артикулы найденным областям и сохраняет их в зонах', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    });
+    Object.defineProperty(img, 'width', { value: 1000, configurable: true });
+    Object.defineProperty(img, 'height', { value: 1000, configurable: true });
+    pages = [{ label: 1, dataUrl: img.src, w: 1000, h: 1000, texts: [] }];
+    currentPageIndex = 0;
+    zones = [];
+    pdfTexts = [
+      { s: 'Панель: K01-127X', x: 40, y: 720, w: 220, h: 16, ocr: 0 },
+      { s: 'Лувер: K01-17N', x: 40, y: 748, w: 180, h: 16, ocr: 0 },
+      { s: 'Панель: H006-H', x: 40, y: 776, w: 180, h: 16, ocr: 0 }
+    ];
+    detectPanelRects = () => [
+      { x: 20, y: 20, w: 200, h: 100 },
+      { x: 260, y: 20, w: 200, h: 100 },
+      { x: 500, y: 20, w: 200, h: 100 }
+    ];
+    await autoDetectPanels({ internal: true, silent: true });
+    return zones.map(z => ({ type: z.type, panelArt: z.panelArt, louverArt: z.louverArt }));
+  });
+  expect(result).toEqual([
+    { type: 'panel', panelArt: 'K01-127X', louverArt: null },
+    { type: 'louver', panelArt: null, louverArt: 'K01-17N' },
+    { type: 'panel', panelArt: 'H006-H', louverArt: null }
+  ]);
+});
+
+test('при перелистывании список зон показывает только текущую страницу', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    pages = [{ label: 1 }, { label: 2 }];
+    currentPageIndex = 0;
+    zones = [
+      { id: 'z1', type: 'panel', panelArt: 'K01-127X', louverArt: null, realWidth: 1000, realHeight: 2000, qty: 1, pg: 0, x: 0, y: 0, w: 100, h: 100 },
+      { id: 'z2', type: 'louver', panelArt: null, louverArt: 'K01-17N', realWidth: 1000, realHeight: 2000, qty: 1, pg: 1, x: 0, y: 0, w: 100, h: 100 }
+    ];
+    renderList();
+    const first = document.getElementById('zonesList').textContent;
+    currentPageIndex = 1;
+    renderList();
+    const second = document.getElementById('zonesList').textContent;
+    return { first, second };
+  });
+  expect(result.first).toContain('K01-127X');
+  expect(result.first).not.toContain('K01-17N');
+  expect(result.second).toContain('K01-17N');
+  expect(result.second).not.toContain('K01-127X');
+});
+
+test('итоговый расчёт разделяет материалы по артикулам', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    currentWastePercent = 0;
+    zones = [
+      { type: 'panel', panelArt: 'K01-127X', louverArt: null, realWidth: 1000, realHeight: 2000, qty: 1, pg: 0, isPoly: false },
+      { type: 'panel', panelArt: 'H006-H', louverArt: null, realWidth: 1000, realHeight: 2000, qty: 1, pg: 1, isPoly: false },
+      { type: 'louver', panelArt: null, louverArt: 'K01-17N', realWidth: 1000, realHeight: 2000, qty: 1, pg: 1, isPoly: false }
+    ];
+    const counts = computeCounts();
+    return { panels: counts.panels.map(item => item.art), louvers: counts.louvers.map(item => item.art) };
+  });
+  expect(result.panels).toEqual(['K01-127X', 'H006-H']);
+  expect(result.louvers).toEqual(['K01-17N']);
+});
