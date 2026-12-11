@@ -46,6 +46,24 @@ test.describe('Регрессии состояния проекта', () => {
     await expect(page.locator('#btnPoly')).toHaveAttribute('aria-pressed', 'false');
   });
 
+  test('упрощение Автоконтура сохраняет ортогональные сегменты', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      const points = autoContourOrthogonal([
+        { x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 40 },
+        { x: 20, y: 40 }, { x: 20, y: 43 }, { x: 20, y: 80 },
+        { x: 0, y: 80 }
+      ], 6);
+      const diagonal = points.filter((point, index, list) => {
+        const next = list[(index + 1) % list.length];
+        return point.x !== next.x && point.y !== next.y;
+      });
+      return { count: points.length, diagonalCount: diagonal.length };
+    });
+    expect(result.count).toBeGreaterThanOrEqual(3);
+    expect(result.diagonalCount).toBe(0);
+  });
+
   test('ручная цена основной строки сохраняется после пересчёта', async ({ page }) => {
     await openApp(page);
     await page.evaluate(() => {

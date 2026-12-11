@@ -2551,6 +2551,144 @@
         };
         showModal(pendingZone.realWidth, pendingZone.realHeight, false);
     }
+    function autoContourCloseMask(mask, w, h, radius) {
+        const dilated = dilateMask(mask, w, h, radius);
+        const result = new Uint8Array(w * h);
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                let full = 1;
+                for (let yy = Math.max(0, y - radius); yy <= Math.min(h - 1, y + radius) && full; yy++) {
+                    for (let xx = Math.max(0, x - radius); xx <= Math.min(w - 1, x + radius); xx++) {
+                        if (!dilated[yy * w + xx]) { full = 0; break; }
+                    }
+                }
+                result[y * w + x] = full;
+            }
+        }
+        return result;
+    }
+    function autoContourDominantFillColor(data, W, H, rough, g) {
+        const counts = new Map();
+        const minX = Math.max(0, Math.floor(Math.min(...rough.map(p => p.x)) / g));
+        const maxX = Math.min(Math.ceil(W / g) - 1, Math.ceil(Math.max(...rough.map(p => p.x)) / g));
+        const minY = Math.max(0, Math.floor(Math.min(...rough.map(p => p.y)) / g));
+        const maxY = Math.min(Math.ceil(H / g) - 1, Math.ceil(Math.max(...rough.map(p => p.y)) / g));
+        for (let gy = minY; gy <= maxY; gy += 2) for (let gx = minX; gx <= maxX; gx += 2) {
+            const x = Math.min(W - 1, gx * g + Math.floor(g / 2)), y = Math.min(H - 1, gy * g + Math.floor(g / 2));
+            if (!isPointInPolygon({ x, y }, rough)) continue;
+            const i = (y * W + x) * 4, r = data[i], b = data[i + 1], c = data[i + 2];
+            const brightness = (r + b + c) / 3;
+            if (brightness > 246 || brightness < 45) continue;
+            const key = `${Math.round(r / 16)},${Math.round(b / 16)},${Math.round(c / 16)}`;
+            counts.set(key, (counts.get(key) || 0) + 1);
+        }
+        let best = null, bestCount = 0;
+        counts.forEach((count, key) => { if (count > bestCount) { bestCount = count; best = key.split(',').map(v => Number(v) * 16); } });
+        return best || [210, 205, 190];
+    }
+    function autoContourOrthogonal(points, minSegment) {
+        const snapped = [];
+        points.forEach(p => {
+            const q = { x: Math.round(p.x), y: Math.round(p.y) };
+            const last = snapped[snapped.length - 1];
+            if (!last) snapped.push(q);
+            else if (Math.abs(q.x - last.x) >= Math.abs(q.y - last.y)) snapped.push({ x: q.x, y: last.y });
+            else snapped.push({ x: last.x, y: q.y });
+        });
+        const clean = [];
+        snapped.forEach(q => {
+            const last = clean[clean.length - 1];
+            if (!last || last.x !== q.x || last.y !== q.y) clean.push(q);
+        });
+        if (clean.length > 1 && clean[0].x === clean[clean.length - 1].x && clean[0].y === clean[clean.length - 1].y) clean.pop();
+        let changed = true;
+        while (changed && clean.length >= 3) {
+            changed = false;
+            for (let i = 0; i < clean.length; i++) {
+                const a = clean[(i - 1 + clean.length) % clean.length], b = clean[i], c = clean[(i + 1) % clean.length];
+                const collinear = (a.x === b.x && b.x === c.x) || (a.y === b.y && b.y === c.y);
+                const ab = Math.hypot(b.x - a.x, b.y - a.y), bc = Math.hypot(c.x - b.x, c.y - b.y);
+                const short = Math.min(ab, bc) < minSegment;
+                if (collinear) { clean.splice(i, 1); changed = true; break; }
+                if (short) {
+                    if (Math.abs(c.x - a.x) >= Math.abs(c.y - a.y)) c.y = a.y;
+                    else c.x = a.x;
+                    clean.splice(i, 1); changed = true; break;
+                }
+            }
+        }
+        for (let pass = 0; pass < clean.length * 2; pass++) {
+            let fixed = false;
+            for (let i = 0; i < clean.length; i++) {
+                const a = clean[i], b = clean[(i + 1) % clean.length];
+                if (a.x === b.x || a.y === b.y) continue;
+                if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) b.y = a.y;
+                else b.x = a.x;
+                fixed = true;
+            }
+            if (!fixed) break;
+        }
+        return clean;
+    }
+    function autoContourPolygonArea(points) {
+        let area = 0;
+        for (let i = 0; i < points.length; i++) {
+            const a = points[i], b = points[(i + 1) % points.length];
+            area += a.x * b.y - b.x * a.y;
+        }
+        return Math.abs(area) / 2;
+    }
+    function refineAutoContour(roughPoints) {
+        if (!img || !img.width || !img.height || roughPoints.length < 3) return { points: roughPoints, confidence: 0 };
+        const W = img.width, H = img.height, g = Math.max(1, Math.round(Math.max(W, H) / 1200));
+        const gw = Math.ceil(W / g), gh = Math.ceil(H / g), dataCanvas = document.createElement('canvas');
+        dataCanvas.width = W; dataCanvas.height = H;
+        const dataCtx = dataCanvas.getContext('2d', { willReadFrequently: true });
+        dataCtx.drawImage(img, 0, 0);
+        const data = dataCtx.getImageData(0, 0, W, H).data;
+        const lineColor = autoLineColor(data), fillColor = autoContourDominantFillColor(data, W, H, roughPoints, g);
+        const mask = new Uint8Array(gw * gh);
+        for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+            const x = Math.min(W - 1, gx * g + Math.floor(g / 2)), y = Math.min(H - 1, gy * g + Math.floor(g / 2));
+            if (!isPointInPolygon({ x, y }, roughPoints)) continue;
+            const i = (y * W + x) * 4, r = data[i], b = data[i + 1], c = data[i + 2];
+            const fillDistance = Math.hypot(r - fillColor[0], b - fillColor[1], c - fillColor[2]);
+            const lineDistance = Math.hypot(r - lineColor[0], b - lineColor[1], c - lineColor[2]);
+            if (fillDistance < 62 || lineDistance < 72) mask[gy * gw + gx] = 1;
+        }
+        const closed = autoContourCloseMask(mask, gw, gh, Math.max(1, Math.round(4 / g)));
+        const labels = new Int32Array(gw * gh), sizes = [], rows = [];
+        let label = 0;
+        for (let s = 0; s < closed.length; s++) {
+            if (!closed[s] || labels[s]) continue;
+            label++; const stack = [s]; labels[s] = label; let count = 0, minX = gw, minY = gh, maxX = 0, maxY = 0;
+            while (stack.length) {
+                const p = stack.pop(), x = p % gw, y = (p / gw) | 0; count++;
+                minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+                for (const q of [x > 0 ? p - 1 : -1, x < gw - 1 ? p + 1 : -1, y > 0 ? p - gw : -1, y < gh - 1 ? p + gw : -1]) {
+                    if (q >= 0 && closed[q] && !labels[q]) { labels[q] = label; stack.push(q); }
+                }
+            }
+            sizes.push({ label, count, minX, minY, maxX, maxY });
+        }
+        if (!sizes.length) return { points: roughPoints, confidence: 0 };
+        sizes.sort((a, b) => b.count - a.count);
+        const best = sizes[0];
+        for (let y = best.minY; y <= best.maxY; y++) {
+            let minX = gw, maxX = -1;
+            for (let x = best.minX; x <= best.maxX; x++) if (labels[y * gw + x] === best.label) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); }
+            if (maxX >= 0) rows.push({ y, minX, maxX });
+        }
+        if (rows.length < 3) return { points: roughPoints, confidence: 0.2 };
+        const left = rows.map(r => ({ x: r.minX * g, y: r.y * g }));
+        const right = rows.slice().reverse().map(r => ({ x: r.maxX * g, y: r.y * g }));
+        const points = autoContourOrthogonal(left.concat(right), Math.max(6, g * 5));
+        if (points.length < 3) return { points: roughPoints, confidence: 0.25 };
+        const boxArea = Math.max(1, (best.maxX - best.minX + 1) * (best.maxY - best.minY + 1) * g * g);
+        const compactness = autoContourPolygonArea(points) / boxArea;
+        const confidence = Math.max(0, Math.min(1, 0.45 + Math.min(0.35, best.count / boxArea) + (points.length >= 6 ? 0.15 : 0) - (compactness < 0.25 ? 0.25 : 0)));
+        return { points, confidence };
+    }
     function finishPolygon() {
         if (!isDrawingPoly) return;
         polyPoints = polyPoints.filter((p, i) => i === 0 || Math.hypot(p.x - polyPoints[i - 1].x, p.y - polyPoints[i - 1].y) > 4);
@@ -2561,16 +2699,25 @@
             if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y;
             if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y;
         });
+        let contourPoints = [...polyPoints], contourConfidence = 1;
+        if (currentTool === 'autoContour') {
+            const refined = refineAutoContour(contourPoints);
+            contourPoints = refined.points;
+            contourConfidence = refined.confidence;
+        }
+        let refinedMinX = Infinity, refinedMinY = Infinity, refinedMaxX = -Infinity, refinedMaxY = -Infinity;
+        contourPoints.forEach(p => { refinedMinX = Math.min(refinedMinX, p.x); refinedMinY = Math.min(refinedMinY, p.y); refinedMaxX = Math.max(refinedMaxX, p.x); refinedMaxY = Math.max(refinedMaxY, p.y); });
         pendingZone = {
             id: 'z' + Date.now(), type: 'custom',
-            x: minX, y: minY, w: maxX - minX, h: maxY - minY,
+            x: refinedMinX, y: refinedMinY, w: refinedMaxX - refinedMinX, h: refinedMaxY - refinedMinY,
             realWidth: '', realHeight: currentTool === 'autoContour' ? '' : parseFloat(document.getElementById('wallH').value),
-            isPoly: true, points: [...polyPoints],
+            isPoly: true, points: contourPoints,
             pg: currentPageIndex,
             panelArt: document.getElementById('panelType').value,
             louverArt: null,
             needsManualGeometry: currentTool === 'autoContour' ? 1 : 0,
-            dimensionSource: currentTool === 'autoContour' ? 'missing' : ''
+            dimensionSource: currentTool === 'autoContour' ? 'missing' : '',
+            contourConfidence: currentTool === 'autoContour' ? contourConfidence : 1
         };
         showModal(pendingZone.realWidth, pendingZone.realHeight, false);
     }
