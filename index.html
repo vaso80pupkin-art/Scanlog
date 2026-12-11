@@ -1609,6 +1609,7 @@
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 cancelZone();
+                document.querySelectorAll('.searchable-select.open').forEach(picker => picker.classList.remove('open'));
                 document.getElementById('helpModal').style.display = 'none';
                 document.getElementById('pdfModal').style.display = 'none';
                 if (document.getElementById('catM').style.display === 'block') catClose();
