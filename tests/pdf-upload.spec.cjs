@@ -19,5 +19,12 @@ test('успешно загружает настоящий двухстрани�
 
   await expect(page.locator('#pdfModal')).toBeHidden();
   await expect(page.locator('#pgTotal')).toHaveText('2');
-  await expect(page.locator('#canvas')).toBeVisible();
+  await expect(page.locator('#canvas')).toHaveCSS('display', 'block');
+  await page.locator('#pgNext').dispatchEvent('click');
+  await expect(page.locator('#pgCur')).toHaveText('2');
+  await page.locator('#pgPrev').dispatchEvent('click');
+  await expect(page.locator('#pgCur')).toHaveText('1');
+  await page.locator('#pgNext').dispatchEvent('click');
+  await expect(page.locator('#pgCur')).toHaveText('2');
+  await expect(page.locator('.page-thumb')).toHaveCount(2);
 });

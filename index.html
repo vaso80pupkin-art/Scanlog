@@ -724,6 +724,8 @@
     let lastWallH = 2800;
     let db = null;
     let currentPdfDoc = null;
+    let currentPdfSourceBytes = null;
+    let pdfThumbnailCache = new Map();
     let fileLoadToken = 0;
     let projectOpenToken = 0;
     let pdfTexts = [];
@@ -1193,17 +1195,36 @@
         }
         // Страницы: массив метаданных + картинки в IndexedDB (старые проекты — одна картинка)
         pages = []; currentPageIndex = 0;
+        if (s && s.pdfSource) {
+            const storedPdf = await loadImageFromDB(pdfSourceKey(id));
+            if (!isCurrentOpen()) return;
+            if (storedPdf) {
+                try {
+                    const bytes = storedPdf instanceof Uint8Array ? storedPdf : new Uint8Array(storedPdf);
+                    currentPdfDoc = await pdfjsLib.getDocument(bytes).promise;
+                    currentPdfSourceBytes = bytes.slice();
+                } catch (err) {
+                    console.warn('openProject: не удалось восстановить PDF для ленивого рендера', err);
+                    currentPdfDoc = null;
+                    currentPdfSourceBytes = null;
+                }
+            }
+        }
         const storedPages = (s && Array.isArray(s.pages)) ? s.pages : [];
         for (let i = 0; i < storedPages.length; i++) {
             const dataUrl = await loadImageFromDB(pageKey(id, i));
             if (!isCurrentOpen()) return;
+            const stored = storedPages[i] || {};
+            const lazyPage = Number.isInteger(stored.pdfPageNumber) && currentPdfDoc;
             pages.push({
-                label: storedPages[i] && storedPages[i].label != null ? storedPages[i].label : (i + 1),
+                label: stored.label != null ? stored.label : (i + 1),
                 dataUrl: dataUrl || '',
-                missing: !dataUrl,
-                w: toNum(storedPages[i] && storedPages[i].w),
-                h: toNum(storedPages[i] && storedPages[i].h),
-                texts: sanitizeTexts(storedPages[i] && storedPages[i].texts)
+                thumb: typeof stored.thumb === 'string' ? stored.thumb : '',
+                missing: !dataUrl && !lazyPage,
+                pdfPageNumber: lazyPage ? stored.pdfPageNumber : null,
+                w: toNum(stored.w),
+                h: toNum(stored.h),
+                texts: sanitizeTexts(stored.texts)
             });
         }
         if (!pages.length) {
@@ -1298,7 +1319,8 @@
             rowPrices: rowPrices,
             lastWallH: lastWallH,
             pdfTexts: pdfTexts,
-            pages: pages.map(p => ({ label: p.label, w: p.w, h: p.h, texts: p.texts })),
+            pdfSource: pages.some(p => Number.isInteger(p.pdfPageNumber)),
+            pages: pages.map(p => ({ label: p.label, thumb: p.thumb || '', w: p.w, h: p.h, texts: p.texts, pdfPageNumber: Number.isInteger(p.pdfPageNumber) ? p.pdfPageNumber : null })),
             currentPage: currentPageIndex
         };
     }
@@ -1657,9 +1679,11 @@
     }
 
     /* ============ ЗАГРУЗКА PDF ============ */
+    function pdfSourceKey(projectId) { return 'pdf_' + projectId; }
     async function destroyCurrentPdfDoc() {
         const doc = currentPdfDoc;
         currentPdfDoc = null;
+        currentPdfSourceBytes = null;
         if (!doc || typeof doc.destroy !== 'function') return;
         try { await doc.destroy(); } catch (err) { console.warn('destroy PDF:', err); }
     }
@@ -1743,6 +1767,27 @@
             }
         }
     }
+    async function ensurePageRendered(index) {
+        const p = pages[index];
+        if (!p || p.dataUrl) return !!(p && p.dataUrl);
+        if (!currentPdfDoc || !Number.isInteger(p.pdfPageNumber)) return false;
+        const page = await currentPdfDoc.getPage(p.pdfPageNumber);
+        const viewport = page.getViewport({ scale: pdfScale(page) });
+        const cvs = document.createElement('canvas');
+        cvs.width = Math.max(1, Math.round(viewport.width));
+        cvs.height = Math.max(1, Math.round(viewport.height));
+        const context = cvs.getContext('2d');
+        context.fillStyle = '#ffffff'; context.fillRect(0, 0, cvs.width, cvs.height);
+        p.texts = await pdfPageTexts(page, viewport, 1, 0);
+        await page.render({ canvasContext: context, viewport: viewport }).promise;
+        p.dataUrl = cvs.toDataURL('image/jpeg', 0.85);
+        p.w = cvs.width; p.h = cvs.height;
+        p.missing = false;
+        if (!p.thumb) p.thumb = await makePageThumb(p.dataUrl);
+        if (currentProjectId) await saveImageToDB(p.dataUrl, pageKey(currentProjectId, index));
+        scheduleSave();
+        return true;
+    }
     async function showPage(index, forceDuringRecognition = false) {
         if (!pages.length) { resetCanvasView(); updatePagerUI(); return; }
         if (recognitionInProgress && index !== currentPageIndex && !forceDuringRecognition) return;
@@ -1753,14 +1798,32 @@
         pdfTexts = Array.isArray(p.texts) ? p.texts : [];
         updatePagerUI();
         if (!p.dataUrl) {
+            try { await ensurePageRendered(currentPageIndex); } catch (err) {
+                console.warn('showPage: не удалось отложенно отрендерить страницу', err);
+                p.missing = true;
+            }
+            if (p.dataUrl) {
+                pdfTexts = Array.isArray(p.texts) ? p.texts : [];
+                updatePagerUI();
+            }
             if (renderRequestId !== pageRenderRequestId) return;
-            resetCanvasView();
-            renderList();
-            updateStats();
-            return;
+            if (!p.dataUrl) {
+                resetCanvasView();
+                renderList();
+                updateStats();
+                return;
+            }
+        }
+        if (p.w > 0 && p.h > 0) {
+            canvas.width = p.w; canvas.height = p.h;
+            document.getElementById('emptyState').style.display = 'none';
+            canvas.style.display = 'block';
         }
         await new Promise(resolve => {
+            let settled = false;
             const done = () => {
+                if (settled) return;
+                settled = true;
                 img.onload = null; img.onerror = null;
                 if (renderRequestId !== pageRenderRequestId) { resolve(); return; }
                 canvas.width = img.width; canvas.height = img.height;
@@ -1774,6 +1837,7 @@
             img.onload = done;
             img.onerror = done;
             img.src = p.dataUrl;
+            if (img.complete) setTimeout(done, 0);
         });
         if (renderRequestId !== pageRenderRequestId) return;
         renderList();
@@ -1788,7 +1852,9 @@
         const oldCount = pages.length;
         pages = list.map((p, i) => ({
             label: p.label != null ? p.label : (i + 1),
-            dataUrl: p.dataUrl,
+            dataUrl: p.dataUrl || '',
+            thumb: p.thumb || '',
+            pdfPageNumber: Number.isInteger(p.pdfPageNumber) ? p.pdfPageNumber : null,
             w: toNum(p.w), h: toNum(p.h),
             texts: Array.isArray(p.texts) ? p.texts : []
         }));
@@ -1796,7 +1862,7 @@
         zones = [];
         undoStack = []; redoStack = [];
         updateUndoRedoButtons();
-        for (const p of pages) p.thumb = await makePageThumb(p.dataUrl);
+        for (const p of pages) if (!p.thumb && p.dataUrl) p.thumb = await makePageThumb(p.dataUrl);
         renderList();
         await showPage(0);
         calculate();
@@ -1821,7 +1887,7 @@
                 keysRequest.onsuccess = () => {
                     const prefix = 'page_' + projectId + '_';
                     keysRequest.result
-                        .filter(key => key === 'image_' + projectId || String(key).startsWith(prefix))
+                        .filter(key => key === 'image_' + projectId || key === pdfSourceKey(projectId) || String(key).startsWith(prefix))
                         .forEach(key => store.delete(key));
                 };
                 keysRequest.onerror = () => reject(keysRequest.error);
@@ -1880,13 +1946,18 @@
                     if (!isCurrentLoad()) return;
                     setFileUploadProgress(40);
                     const typedarray = new Uint8Array(event.target.result);
+                    const nextPdfDoc = await pdfjsLib.getDocument(typedarray).promise;
+                    if (!isCurrentLoad()) {
+                        if (nextPdfDoc && typeof nextPdfDoc.destroy === 'function') await nextPdfDoc.destroy();
+                        return;
+                    }
                     await destroyCurrentPdfDoc();
-                    if (!isCurrentLoad()) return;
-                    currentPdfDoc = await pdfjsLib.getDocument(typedarray).promise;
-                    if (!isCurrentLoad()) { await destroyCurrentPdfDoc(); return; }
+                    currentPdfDoc = nextPdfDoc;
+                    currentPdfSourceBytes = typedarray.slice();
                     setFileUploadProgress(55);
                     document.getElementById('pdfModal').style.display = 'block';
                     document.getElementById('pdfThumbnails').innerHTML = '';
+                    pdfThumbnailCache = new Map();
                     document.getElementById('pdfStatusText').innerText = 'Загрузка страниц...';
                     document.getElementById('btnLoadPdfPages').disabled = true;
                     document.getElementById('pdfSelectAll').checked = false;
@@ -1933,8 +2004,10 @@
             context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvasEl.width, canvasEl.height);
             await page.render({ canvasContext: context, viewport: viewport }).promise;
             const dataUrl = canvasEl.toDataURL('image/jpeg', 0.7);
+            pdfThumbnailCache.set(i, dataUrl);
             const card = document.createElement('div');
             card.className = 'pdf-page-card';
+            card.dataset.page = i;
             card.innerHTML = `
                 <img src="${dataUrl}" alt="Стр ${i}">
                 <label><input type="checkbox" value="${i}" onchange="updatePdfSelection()"> Страница ${i}</label>
@@ -1983,21 +2056,21 @@
         // а не склеивается в одну длинную картинку.
         const loadedPages = [];
         for (const pNum of pagesToLoad) {
-            const page = await currentPdfDoc.getPage(pNum);
-            const viewport = page.getViewport({ scale: pdfScale(page) });
-            const cvs = document.createElement('canvas');
-            cvs.width = Math.max(1, Math.round(viewport.width));
-            cvs.height = Math.max(1, Math.round(viewport.height));
-            const c = cvs.getContext('2d');
-            c.fillStyle = '#ffffff'; c.fillRect(0, 0, cvs.width, cvs.height);
-            await page.render({ canvasContext: c, viewport: viewport }).promise;
-            const texts = await pdfPageTexts(page, viewport, 1, 0);
-            loadedPages.push({ label: pNum, dataUrl: cvs.toDataURL('image/jpeg', 0.85), w: cvs.width, h: cvs.height, texts });
+            loadedPages.push({
+                label: pNum,
+                dataUrl: '',
+                thumb: pdfThumbnailCache.get(pNum) || '',
+                pdfPageNumber: pNum,
+                w: 0,
+                h: 0,
+                texts: []
+            });
         }
+        if (!currentProjectId || !currentPdfDoc || !currentPdfSourceBytes) throw new Error('Источник PDF недоступен.');
+        await saveImageToDB(currentPdfSourceBytes.buffer.slice(0), pdfSourceKey(currentProjectId));
         pendingTexts = [];
         await setPages(loadedPages);
         document.getElementById('pdfModal').style.display = 'none';
-        await destroyCurrentPdfDoc();
     }
     async function processLoadedImage(dataUrl, label) {
         await setPages([{ label: label || 1, dataUrl: dataUrl, texts: pendingTexts || [] }]);
@@ -2799,6 +2872,13 @@
     }
 
     /* ============ ЭКСПОРТ CSV / JSON ============ */
+    async function materializeAllPages() {
+        for (let i = 0; i < pages.length; i++) {
+            if (!pages[i].dataUrl && Number.isInteger(pages[i].pdfPageNumber)) {
+                if (!await ensurePageRendered(i)) throw new Error('Не удалось подготовить страницу ' + (i + 1) + ' к экспорту.');
+            }
+        }
+    }
     function exportCSV() {
         try {
             const rows = [['№', 'Наименование', 'Кол-во', 'Ед.', 'Цена', 'Сумма']];
@@ -2837,6 +2917,7 @@
     }
     async function exportJSON() {
         try {
+            await materializeAllPages();
             saveState();
             const state = getStateForSave();
             if (img.src && img.src.startsWith('data:')) state.imageDataUrl = img.src;
