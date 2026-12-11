@@ -350,7 +350,9 @@
                     </div>
                     <div class="input-row">
                         <div class="input-group">
-                            <label>Панель (Артикул)</label>
+                            <label for="panelSearch">Поиск панели (Панель и Лассо)</label>
+                            <input type="search" id="panelSearch" placeholder="Артикул или название" oninput="filterPanelOptions()" autocomplete="off">
+                            <label for="panelType" style="margin-top: 8px;">Панель (Артикул)</label>
                             <select id="panelType" onchange="updatePricesFromCatalog()"></select>
                         </div>
                     </div>
@@ -1646,12 +1648,41 @@
             panelSelect.appendChild(opt);
         }
         panelSelect.value = 'K01-127X';
+        filterPanelOptions(false);
         for (const [art, data] of Object.entries(catalog.louvers)) {
             const opt = document.createElement('option');
             opt.value = art; opt.textContent = data.name;
             louverSelect.appendChild(opt);
         }
         louverSelect.value = 'K01-17N';
+    }
+    function filterPanelOptions(updatePrices = true) {
+        const search = document.getElementById('panelSearch');
+        const panelSelect = document.getElementById('panelType');
+        if (!search || !panelSelect) return;
+        const query = search.value.trim().toLocaleLowerCase('ru-RU');
+        const selected = panelSelect.value;
+        const matches = Object.entries(catalog.panels).filter(([art, data]) => {
+            const name = data && data.name ? data.name : '';
+            return !query || `${art} ${name}`.toLocaleLowerCase('ru-RU').includes(query);
+        });
+        panelSelect.innerHTML = '';
+        if (!matches.length) {
+            const empty = document.createElement('option');
+            empty.textContent = 'Ничего не найдено';
+            empty.disabled = true;
+            empty.selected = true;
+            panelSelect.appendChild(empty);
+            return;
+        }
+        matches.forEach(([art, data]) => {
+            const opt = document.createElement('option');
+            opt.value = art;
+            opt.textContent = data.name;
+            panelSelect.appendChild(opt);
+        });
+        panelSelect.value = matches.some(([art]) => art === selected) ? selected : matches[0][0];
+        if (updatePrices) updatePricesFromCatalog();
     }
     function changePriceMode() { updatePricesFromCatalog(); }
     function updatePricesFromCatalog() {
