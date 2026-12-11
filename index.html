@@ -1596,7 +1596,9 @@
         document.getElementById('wallW').addEventListener('input', () => scheduleSave());
         document.getElementById('wallW').addEventListener('change', () => { calculate(); scheduleSave(); });
         ['inputRealWidth', 'inputRealHeight'].forEach(id => {
-            document.getElementById(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveZone(); } });
+            const input = document.getElementById(id);
+            input.addEventListener('focus', () => input.select());
+            input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveZone(); } });
         });
         document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(saveTimeout); saveState(); } });
         window.addEventListener('pagehide', () => { clearTimeout(saveTimeout); saveState(); });
@@ -2383,7 +2385,11 @@
         document.getElementById('inputRealWidth').style.borderColor = '';
         document.getElementById('inputRealHeight').style.borderColor = '';
         document.getElementById('modalOverlay').style.display = 'block';
-        setTimeout(() => document.getElementById('inputRealWidth').focus(), 100);
+        setTimeout(() => {
+            const widthInput = document.getElementById('inputRealWidth');
+            widthInput.focus();
+            widthInput.select();
+        }, 100);
         editingZoneId = isEditing ? pendingZone.id : null;
     }
     function cancelZone() {
