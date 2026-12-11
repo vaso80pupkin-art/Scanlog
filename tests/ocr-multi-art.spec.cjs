@@ -128,6 +128,27 @@ test('обновляет каталог по новым прайс-листам'
   expect(result.typoPresent).toBeFalsy();
 });
 
+test('добавляет в расчёт профиль и плинтус с подсветкой на русском языке', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    currentWastePercent = 0;
+    document.getElementById('wallW').value = 3000;
+    document.getElementById('wallH').value = 2800;
+    zones = [
+      { type: 'panel', panelArt: 'K01-127X', realWidth: 1000, realHeight: 2000, qty: 1, pg: 0, isPoly: false },
+      { type: 'panel', panelArt: 'H006-H', realWidth: 1000, realHeight: 2000, qty: 1, pg: 0, isPoly: false },
+      { type: 'panel', panelArt: 'K01-127X', realWidth: 1000, realHeight: 2000, qty: 1, pg: 0, isPoly: false }
+    ];
+    calculate();
+    return Array.from(document.querySelectorAll('#invoiceBody tr')).map(row => Array.from(row.cells).map(cell => cell.textContent.trim()));
+  });
+  const lightProfile = result.find(row => row[1] === 'Профиль соединительный с подсветкой');
+  const lightSkirting = result.find(row => row[1] === 'Плинтус 5 мм с подсветкой');
+  expect(lightProfile?.[2]).toBe('2');
+  expect(lightSkirting?.[2]).toBe('4');
+  expect(result.flat().some(value => /FLAT FRONT|SKIRTING|LIGHTING/i.test(value))).toBeFalsy();
+});
+
 test('при перелистывании список зон показывает только текущую страницу', async ({ page }) => {
   await page.goto('/');
   const result = await page.evaluate(() => {

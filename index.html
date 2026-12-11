@@ -770,6 +770,8 @@
             "inner": {"name": "Профиль внутренний угловой","retail": 6000,"partner": 4200},
             "outer": {"name": "Профиль наружный угловой","retail": 5000,"partner": 3500},
             "gangle": {"name": "Г-образный угол (10*10, 15*15, 20*20)","retail": 5000,"partner": 3500},
+            "lightConnect": {"name": "Профиль соединительный с подсветкой","retail": 5000,"partner": 3500},
+            "lightSkirting": {"name": "Плинтус 5 мм с подсветкой","retail": 8000,"partner": 5600},
             "glue": {"name": "Клей","retail": 1500,"partner": 1300}
         }
     };
@@ -841,7 +843,7 @@
 
     let currentPrices = {
         panel: 50000, louver: 9000, connectProfile: 3500, finishProfile: 3000,
-        glue: 1500, labor: 5000, delivery: 10000
+        lightConnectProfile: 5000, lightSkirting: 8000, glue: 1500, labor: 5000, delivery: 10000
     };
     let rowPrices = {};
 
@@ -1051,7 +1053,7 @@
         syncSearchableSelect('panelType'); syncSearchableSelect('louverWidth');
         el('wasteSlider').value = 10; el('wasteLabel').innerText = '10%';
         currentWastePercent = 10; lastWallH = 2800;
-        currentPrices = { panel: 50000, louver: 9000, connectProfile: 3500, finishProfile: 3000, glue: 1500, labor: 5000, delivery: 10000 };
+        currentPrices = { panel: 50000, louver: 9000, connectProfile: 3500, finishProfile: 3000, lightConnectProfile: 5000, lightSkirting: 8000, glue: 1500, labor: 5000, delivery: 10000 };
         rowPrices = {};
     }
     function showSaveError() {
@@ -1844,6 +1846,8 @@
         if (catalog.louvers[louverArt]) currentPrices.louver = catalog.louvers[louverArt][mode];
         currentPrices.connectProfile = catalog.profiles.connect[mode];
         currentPrices.finishProfile = catalog.profiles.finish[mode];
+        currentPrices.lightConnectProfile = catalog.profiles.lightConnect[mode];
+        currentPrices.lightSkirting = catalog.profiles.lightSkirting[mode];
         currentPrices.glue = catalog.profiles.glue[mode];
         calculate();
         scheduleSave();
@@ -3024,6 +3028,8 @@
         const connectPieces = Math.ceil(connectM / 3);
         const finishM = (wallW * 2 + wallH * 2) / 1000;
         const finishPieces = Math.ceil(finishM / 3);
+        const lightConnectPieces = Math.ceil(connectM / 3);
+        const lightSkirtingPieces = Math.ceil(finishM / 3);
         const gluePieces = Math.ceil(totalAreaSqM / 1.5);
 
         const tbody = document.getElementById('invoiceBody');
@@ -3081,11 +3087,13 @@
         }
 
         // ===== Комплектующие =====
-        if (connectPieces > 0 || finishPieces > 0 || gluePieces > 0) {
+        if (connectPieces > 0 || finishPieces > 0 || lightConnectPieces > 0 || lightSkirtingPieces > 0 || gluePieces > 0) {
             html += groupRow("Комплектующие и расходники");
             const comp = [
                 { name: catalog.profiles.connect.name, qty: connectPieces, unit: 'хл', key: 'connectProfile' },
                 { name: catalog.profiles.finish.name, qty: finishPieces, unit: 'хл', key: 'finishProfile' },
+                { name: catalog.profiles.lightConnect.name, qty: lightConnectPieces, unit: 'хл', key: 'lightConnectProfile' },
+                { name: catalog.profiles.lightSkirting.name, qty: lightSkirtingPieces, unit: 'хл', key: 'lightSkirting' },
                 { name: catalog.profiles.glue.name, qty: gluePieces, unit: 'шт', key: 'glue' }
             ];
             comp.forEach(row => {

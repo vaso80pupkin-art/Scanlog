@@ -61,6 +61,7 @@ test.describe('Регрессии состояния проекта', () => {
     const download = await downloadPromise;
     const content = await fs.readFile(await download.path(), 'utf8');
     const totalLine = content.trim().split('\n').at(-1);
-    expect(totalLine).toContain('22000.5');
+    // В сумму теперь также входит плинтус с подсветкой: 4 отрезка × 8 000 ₸.
+    expect(totalLine).toContain('54000.5');
   });
 });
