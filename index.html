@@ -3372,7 +3372,12 @@
                     }
                 }
                 const bw = x2 - x1 + 1, bh = y2 - y1 + 1, fr = cnt / (gw * gh);
-                if (!edge && fr > 0.004 && fr < 0.8 && cnt / (bw * bh) > 0.6) {
+                // Мелкие замкнутые фрагменты — обычно элементы штампа, подписи
+                // или технические значки, а не самостоятельная панель/лувер.
+                // Порог задан в исходных пикселях и не отсекает узкие луверы:
+                // важна минимальная длина обеих сторон, а не соотношение сторон.
+                const minSide = 35;
+                if (!edge && bw * g >= minSide && bh * g >= minSide && fr > 0.004 && fr < 0.8 && cnt / (bw * bh) > 0.6) {
                     const xa = Math.max(0, x1 - r - 2), xb = Math.min(gw - 1, x2 + r + 2);
                     const ya = Math.max(0, y1 - r - 2), yb = Math.min(gh - 1, y2 + r + 2);
                     const horizontalCoverage = (y0, y1b) => {
