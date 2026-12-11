@@ -70,7 +70,7 @@
         .searchable-select-search:focus { border-color: var(--accent); }
         .searchable-select-options { max-height: 230px; overflow-y: auto; margin-top: 6px; }
         .searchable-select-option { padding: 8px 9px; border-radius: 5px; color: var(--text-main); font-size: 13px; cursor: pointer; }
-        .searchable-select-option:hover, .searchable-select-option.selected { background: var(--glow); color: var(--accent); }
+        .searchable-select-option:hover, .searchable-select-option.selected, .searchable-select-option.keyboard-active { background: var(--glow); color: var(--accent); }
         .searchable-select-empty { padding: 8px 9px; color: var(--text-muted); font-size: 12px; }
         .stats-bar { background: var(--bg-dark); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; justify-content: space-between; gap: 10px; font-size: 11px; margin-bottom: 8px; flex-wrap: wrap; box-shadow: inset 0 2px 5px var(--shadow); }
         .stats-bar b { color: var(--accent); font-size: 13px; }
@@ -368,7 +368,7 @@
                                 <select id="panelType" class="searchable-select-native" onchange="updatePricesFromCatalog()"></select>
                                 <button type="button" class="searchable-select-trigger" id="panelTypeTrigger" onclick="toggleSearchableSelect('panelType')">Выберите панель</button>
                                 <div class="searchable-select-menu">
-                                    <input type="search" class="searchable-select-search" id="panelTypeSearch" placeholder="Поиск по артикулу или названию" autocomplete="off" oninput="filterSearchableSelect('panelType')">
+                                    <input type="search" class="searchable-select-search" id="panelTypeSearch" placeholder="Поиск по артикулу или названию" autocomplete="off" oninput="filterSearchableSelect('panelType')" onkeydown="handleSearchableKeydown('panelType', event)">
                                     <div class="searchable-select-options" id="panelTypeOptions"></div>
                                 </div>
                             </div>
@@ -449,7 +449,7 @@
                             <select id="louverWidth" class="searchable-select-native" onchange="updatePricesFromCatalog()"></select>
                             <button type="button" class="searchable-select-trigger" id="louverWidthTrigger" onclick="toggleSearchableSelect('louverWidth')">Выберите лувер</button>
                             <div class="searchable-select-menu">
-                                <input type="search" class="searchable-select-search" id="louverWidthSearch" placeholder="Поиск по артикулу или названию" autocomplete="off" oninput="filterSearchableSelect('louverWidth')">
+                                <input type="search" class="searchable-select-search" id="louverWidthSearch" placeholder="Поиск по артикулу или названию" autocomplete="off" oninput="filterSearchableSelect('louverWidth')" onkeydown="handleSearchableKeydown('louverWidth', event)">
                                 <div class="searchable-select-options" id="louverWidthOptions"></div>
                             </div>
                         </div>
@@ -1737,6 +1737,34 @@
     }
     function filterSearchableSelect(id) {
         renderSearchableSelectOptions(id);
+    }
+    function moveSearchableSelection(id, direction) {
+        const cfg = searchableSelectConfig(id);
+        if (!cfg.options) return;
+        const items = [...cfg.options.querySelectorAll('.searchable-select-option')];
+        if (!items.length) return;
+        const current = items.findIndex(item => item.classList.contains('keyboard-active'));
+        const selected = items.findIndex(item => item.classList.contains('selected'));
+        const start = current >= 0 ? current : (selected >= 0 ? selected : (direction > 0 ? -1 : items.length));
+        const next = (start + direction + items.length) % items.length;
+        items.forEach(item => item.classList.remove('keyboard-active'));
+        items[next].classList.add('keyboard-active');
+        items[next].scrollIntoView({ block: 'nearest' });
+    }
+    function handleSearchableKeydown(id, event) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            moveSearchableSelection(id, event.key === 'ArrowDown' ? 1 : -1);
+            return;
+        }
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            const cfg = searchableSelectConfig(id);
+            const active = cfg.options && cfg.options.querySelector('.searchable-select-option.keyboard-active');
+            const first = cfg.options && cfg.options.querySelector('.searchable-select-option');
+            const item = active || first;
+            if (item) chooseSearchableOption(id, item.dataset.value);
+        }
     }
     function chooseSearchableOption(id, value) {
         const cfg = searchableSelectConfig(id);
