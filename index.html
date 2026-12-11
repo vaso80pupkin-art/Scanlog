@@ -955,6 +955,45 @@
         status.textContent = message;
         status.style.color = isError ? 'var(--danger)' : 'var(--text-muted)';
     }
+    function getLearningSettings() {
+        const settings = { zoom: currentZoom, toolPanelPosition: null };
+        try {
+            const position = JSON.parse(localStorage.getItem('forone_tool_panel_position') || 'null');
+            if (position && Number.isFinite(position.left) && Number.isFinite(position.top)) {
+                settings.toolPanelPosition = {
+                    left: Math.round(position.left),
+                    top: Math.round(position.top)
+                };
+            }
+        } catch (_) {}
+        return settings;
+    }
+    function sanitizeLearningSettings(settings) {
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return null;
+        const zoom = parseFloat(settings.zoom);
+        const position = settings.toolPanelPosition;
+        const result = {};
+        if (Number.isFinite(zoom) && zoom >= MIN_ZOOM && zoom <= MAX_ZOOM) result.zoom = zoom;
+        if (position && typeof position === 'object' && Number.isFinite(parseFloat(position.left)) && Number.isFinite(parseFloat(position.top))) {
+            result.toolPanelPosition = {
+                left: Math.round(parseFloat(position.left)),
+                top: Math.round(parseFloat(position.top))
+            };
+        }
+        return Object.keys(result).length ? result : null;
+    }
+    function applyLearningSettings(settings) {
+        const next = sanitizeLearningSettings(settings);
+        if (!next) return false;
+        if (Number.isFinite(next.zoom)) applyZoom(next.zoom);
+        if (next.toolPanelPosition) {
+            try {
+                localStorage.setItem('forone_tool_panel_position', JSON.stringify(next.toolPanelPosition));
+            } catch (_) {}
+            restoreToolPanelPosition();
+        }
+        return true;
+    }
     function validateLearningData(data) {
         if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('В файле должен быть JSON-объект.');
         if (data.format !== LEARNING_FILE_FORMAT) throw new Error('Это не файл обучения Scanlog.');
@@ -966,7 +1005,8 @@
             format: LEARNING_FILE_FORMAT,
             version: LEARNING_FILE_VERSION,
             updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
-            examples: data.examples
+            examples: data.examples,
+            settings: sanitizeLearningSettings(data.settings)
         };
     }
     async function loadLearningFile(event) {
@@ -980,8 +1020,9 @@
             if (learningFileLoaded && !confirm('Заменить уже загруженные примеры обучения содержимым выбранного файла?')) return;
             learningData = nextData;
             learningFileLoaded = true;
-            setLearningFileStatus(`Файл загружен · примеров: ${learningData.examples.length}`);
-            alert(`Файл обучения загружен. Примеров: ${learningData.examples.length}.`);
+            const settingsImported = applyLearningSettings(learningData.settings);
+            setLearningFileStatus(`Файл загружен · примеров: ${learningData.examples.length}${settingsImported ? ' · настройки восстановлены' : ''}`);
+            alert(`Файл обучения загружен. Примеров: ${learningData.examples.length}.` + (settingsImported ? '\nМасштаб и положение панели восстановлены.' : ''));
         } catch (err) {
             console.error('loadLearningFile:', err);
             const message = err && err.message ? err.message : 'Не удалось прочитать файл.';
@@ -1010,7 +1051,8 @@
                 format: LEARNING_FILE_FORMAT,
                 version: LEARNING_FILE_VERSION,
                 updatedAt: new Date().toISOString(),
-                examples: recognizedExamples.length ? recognizedExamples : learningData.examples
+                examples: recognizedExamples.length ? recognizedExamples : learningData.examples,
+                settings: getLearningSettings()
             };
             downloadTextFile(JSON.stringify(learningData, null, 2) + '\n', LEARNING_FILE_NAME, 'application/json;charset=utf-8');
             learningFileLoaded = true;
