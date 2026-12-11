@@ -76,8 +76,13 @@
         .btn-icon:hover { opacity: 1; transform: scale(1.1); }
         .btn-icon.copy { color: var(--accent); }
         .workspace { flex-grow: 1; display: flex; flex-direction: column; position: relative; background: var(--bg-dark); overflow: hidden; height: 100vh; }
-        .top-bar { min-height: 60px; background: var(--bg-panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 10px 20px; flex-shrink: 0; z-index: 5; box-shadow: 0 4px 15px var(--shadow); }
-        .top-bar .info-text { font-size: 13px; color: var(--text-muted); font-style: italic; }
+        .top-bar { min-height: 60px; background: var(--bg-panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: flex-end; padding: 10px 20px; flex-shrink: 0; z-index: 5; box-shadow: 0 4px 15px var(--shadow); }
+        .top-bar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; min-width: 0; }
+        .top-bar-actions .btn-action { flex-shrink: 0; }
+        #btnLoadFile:not(:disabled) { min-width: 151.5px; }
+        #btnLoadFile:disabled { min-width: 144.5px; }
+        .workspace-hint { min-height: 30px; flex-shrink: 0; display: flex; align-items: center; padding: 5px 20px; border-top: 1px solid var(--border); background: var(--bg-panel); color: var(--text-muted); font-size: 12px; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .workspace-hint i { flex-shrink: 0; margin-right: 6px; color: var(--accent); font-style: normal; }
         .btn-action { background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border); padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; white-space: nowrap; }
         .btn-action:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px var(--glow); transform: translateY(-1px); }
         .btn-action:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -193,6 +198,7 @@
             .btn-action span { display: none; }
             .btn-action i { font-size: 18px; margin: 0; }
             .btn-action.btn-primary { width: auto; padding: 0 16px; }
+            #btnLoadFile, #btnLoadFile:disabled { min-width: 0; }
             .btn-action.btn-primary span { display: block; }
             .btn-action.btn-primary .file-upload-progress { display: none; }
             .btn-action.learning-action { width: auto; padding: 0 10px; }
@@ -206,12 +212,13 @@
             .zoom-text { display: none; }
             .zoom-controls input[type="range"] { width: 80px; }
             .invoice-panel { height: 40vh; padding: 10px; }
+            .workspace-hint { padding: 5px 10px; font-size: 11px; }
             .modal { bottom: 10px; right: 10px; left: 10px; width: auto; }
             #pdfModal .modal { width: 95%; height: 90vh; }
             .theme-switcher { padding: 15px; justify-content: center; display: flex; flex-direction: column; align-items: center; }
         }
         @media print {
-            #projectsView, .sidebar, .top-bar, .zoom-controls, .save-indicator, .theme-switcher, .floating-tools-wrapper, .mobile-menu-btn { display: none !important; }
+            #projectsView, .sidebar, .top-bar, .workspace-hint, .zoom-controls, .save-indicator, .theme-switcher, .floating-tools-wrapper, .mobile-menu-btn { display: none !important; }
             .page-counter, .page-arrow, .page-strip { display: none !important; }
             #editorView { display: block !important; height: auto; }
             .workspace, .invoice-panel { display: block; height: auto; border: none; box-shadow: none; background: #fff; color: #000; }
@@ -375,9 +382,6 @@
         <div class="workspace">
             <div class="top-bar">
                 <button class="mobile-menu-btn" onclick="toggleSidebar()"><i class="fas fa-bars"></i></button>
-                <div class="info-text">
-                    <i class="fas fa-info-circle"></i> Загрузите PDF — страницы листайте стрелками ← →. Неточности распознавания можно исправить вручную.
-                </div>
                 <div class="top-bar-actions">
                     <button class="btn-action" onclick="catOpen()" title="Каталог панелей"><i class="fas fa-palette" style="color:var(--accent)"></i> <span>Каталог</span></button>
                     <button class="btn-action btn-danger" onclick="clearZones()" title="Очистить только зоны"><i class="fas fa-broom"></i> <span>Зоны</span></button>
@@ -465,6 +469,7 @@
                     <button class="btn-action btn-primary" onclick="window.print()"><i class="fas fa-print"></i> <span>Печать</span></button>
                 </div>
             </div>
+            <div class="workspace-hint" role="note"><i class="fas fa-info-circle"></i>Загрузите PDF — страницы листайте стрелками ← →. Неточности распознавания можно исправить вручную.</div>
         </div>
     </div>
 
