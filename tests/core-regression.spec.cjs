@@ -36,14 +36,69 @@ test.describe('Регрессии состояния проекта', () => {
     await expect(page.locator('#louverWidth')).toHaveValue('K01-17N');
   });
 
-  test('добавляет Автоконтур первым инструментом и активирует его отдельно от лассо', async ({ page }) => {
+  test('добавляет Автоконтур первым инструментом и единую кнопку Контура', async ({ page }) => {
     await openApp(page);
     const tools = page.locator('.floating-tools .tool-btn');
     await expect(tools.first()).toHaveAttribute('id', 'btnAutoContour');
     await expect(tools.first()).toContainText('Автоконтур');
+    await expect(page.locator('#btnContour')).toBeVisible();
+    await expect(page.locator('#btnPoly')).toHaveCount(0);
     await page.evaluate(() => setTool('autoContour'));
     await expect(page.locator('#btnAutoContour')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('#btnPoly')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('старые имена инструментов совместимы с единым Контуром', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      setTool('panel');
+      const panel = { tool: currentTool, shape: contourShape, material: contourMaterialType };
+      setTool('custom');
+      const custom = { tool: currentTool, shape: contourShape, material: contourMaterialType };
+      setTool('louver');
+      const louver = { tool: currentTool, shape: contourShape, material: contourMaterialType };
+      return { panel, custom, louver };
+    });
+    expect(result.panel).toEqual({ tool: 'contour', shape: 'rect', material: 'panel' });
+    expect(result.custom).toEqual({ tool: 'contour', shape: 'polygon', material: 'panel' });
+    expect(result.louver).toEqual({ tool: 'contour', shape: 'rect', material: 'louver' });
+  });
+
+  test('Контур создаёт правильный тип для прямоугольника и многоугольника панели и лувера', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+      const makeRect = material => {
+        setTool('contour');
+        setContourShape('rect');
+        setContourMaterial(material);
+        isDrawingRect = true; startX = 10; startY = 20; currentX = 110; currentY = 220;
+        handlePointerUp({ pointerId: 1 });
+        const zone = { ...pendingZone };
+        modalOverlay.style.display = 'none';
+        return zone;
+      };
+      const makePolygon = material => {
+        setTool('contour');
+        setContourShape('polygon');
+        setContourMaterial(material);
+        isDrawingPoly = true;
+        polyPoints = [{ x: 10, y: 20 }, { x: 110, y: 20 }, { x: 110, y: 220 }, { x: 10, y: 220 }];
+        finishPolygon();
+        const zone = { ...pendingZone, points: pendingZone.points.map(point => ({ ...point })) };
+        modalOverlay.style.display = 'none';
+        return zone;
+      };
+      return {
+        rectPanel: makeRect('panel'),
+        polygonPanel: makePolygon('panel'),
+        rectLouver: makeRect('louver'),
+        polygonLouver: makePolygon('louver')
+      };
+    });
+    expect(result.rectPanel).toMatchObject({ type: 'panel', isPoly: false, panelArt: expect.any(String), louverArt: null });
+    expect(result.polygonPanel).toMatchObject({ type: 'panel', isPoly: true, panelArt: expect.any(String), louverArt: null });
+    expect(result.rectLouver).toMatchObject({ type: 'louver', isPoly: false, panelArt: null, louverArt: expect.any(String) });
+    expect(result.polygonLouver).toMatchObject({ type: 'louver', isPoly: true, panelArt: null, louverArt: expect.any(String), needsManualGeometry: 1, dimensionSource: 'missing' });
   });
 
   test('упрощение Автоконтура сохраняет ортогональные сегменты', async ({ page }) => {

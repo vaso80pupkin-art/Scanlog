@@ -126,6 +126,7 @@
         .floating-tools .tool-btn { width: 36px; height: 36px; border-radius: 7px; display: flex; flex-direction: column; gap: 3px; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; font-size: 8px; font-weight: 600; color: var(--text-main); cursor: pointer; white-space: nowrap; }
         .floating-tools #btnAutoContour { width: 54px; }
         .floating-tools #btnIntelligentScissors { width: 62px; }
+        .floating-tools #btnContour { width: 54px; }
         .floating-tools .tool-btn:hover { background: var(--bg-input); }
         .floating-tools .tool-btn.active { background: var(--glow); border-color: var(--accent); color: var(--accent); }
         .floating-tools .tool-btn i { font-size: 15px; }
@@ -133,6 +134,13 @@
         .theme-light .floating-louver-settings, .theme-brand .floating-louver-settings { background: rgba(255, 255, 255, 0.95); }
         .floating-louver-settings label { font-size: 11px; color: var(--text-muted); }
         .floating-louver-settings select { background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main); padding: 6px 10px; border-radius: 6px; font-size: 14px; outline: none; width: 100%; }
+        .floating-contour-settings { display: none; flex-direction: column; gap: 7px; width: 230px; background: rgba(28, 31, 38, 0.94); border: 1px solid var(--border); padding: 8px 10px; border-radius: 10px; box-shadow: 0 5px 20px var(--shadow); backdrop-filter: blur(10px); }
+        .theme-light .floating-contour-settings, .theme-brand .floating-contour-settings { background: rgba(255, 255, 255, 0.96); }
+        .floating-contour-settings.open { display: flex; }
+        .floating-contour-settings label { font-size: 10px; color: var(--text-muted); }
+        .contour-choice-row { display: flex; gap: 5px; }
+        .contour-choice { flex: 1; border: 1px solid var(--border); background: var(--bg-input); color: var(--text-main); border-radius: 6px; padding: 6px 5px; font-size: 11px; cursor: pointer; }
+        .contour-choice:hover, .contour-choice.active { border-color: var(--accent); color: var(--accent); background: var(--glow); }
         canvas { max-width: 100%; max-height: 100%; object-fit: contain; cursor: crosshair; box-shadow: 0 0 40px var(--shadow); touch-action: none; user-select: none; transform-origin: center center; border-radius: 4px; }
         .empty-state { position: absolute; text-align: center; color: var(--text-muted); pointer-events: none; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--bg-panel); padding: 20px 40px; border-radius: 12px; border: 1px dashed var(--border); }
         .zoom-controls { position: absolute; bottom: 20px; right: 20px; background: rgba(15, 20, 18, 0.85); border: 1px solid var(--border); padding: 10px 15px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 20; box-shadow: 0 5px 20px var(--shadow); backdrop-filter: blur(10px); }
@@ -245,8 +253,10 @@
             .floating-tools .tool-btn { width: 30px; height: 30px; font-size: 7px; }
             .floating-tools #btnAutoContour { width: 44px; }
             .floating-tools #btnIntelligentScissors { width: 52px; }
+            .floating-tools #btnContour { width: 44px; }
             .floating-tools .tool-btn i { font-size: 12px; }
             .floating-louver-settings { width: 160px; padding: 6px; }
+            .floating-contour-settings { width: 205px; padding: 7px; }
             .zoom-controls { bottom: 10px; right: 10px; padding: 8px 12px; flex-direction: row; }
             .zoom-text { display: none; }
             .zoom-controls input[type="range"] { width: 80px; }
@@ -457,11 +467,21 @@
                     <div class="floating-tools">
                         <button type="button" class="tool-panel-scale-toggle" id="toolPanelScaleToggle" onclick="toggleToolPanelScaleControl()" aria-expanded="false" aria-controls="toolPanelScaleControl" aria-label="Показать масштаб панели" title="Показать масштаб панели">▾</button>
                         <div class="tool-btn" id="btnAutoContour" role="button" tabindex="0" aria-pressed="false" onclick="setTool('autoContour')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('autoContour')}" title="Автоконтур — приблизительно обведите сложную область"><i class="fas fa-wand-magic-sparkles"></i><span>Автоконтур</span></div>
+                        <div class="tool-btn" id="btnContour" role="button" tabindex="0" aria-pressed="false" onclick="setTool('contour'); toggleContourSettings()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('contour'); toggleContourSettings()}" title="Контур — прямоугольник или многоугольник для панели или лувера"><i class="fas fa-draw-polygon"></i><span>Контур</span></div>
                         <div class="tool-btn" id="btnIntelligentScissors" role="button" tabindex="0" aria-pressed="false" onclick="setTool('intelligentScissors')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('intelligentScissors')}" title="Intelligent Scissors — точное уточнение контура по границам изображения"><i class="fas fa-scissors"></i><span>Точные ножницы</span></div>
-                        <div class="tool-btn active" id="btnPanel" role="button" tabindex="0" aria-pressed="true" onclick="setTool('panel')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('panel')}" title="Панель"><i class="fas fa-square"></i><span>Панель</span></div>
-                        <div class="tool-btn" id="btnPoly" role="button" tabindex="0" aria-pressed="false" onclick="setTool('custom')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('custom')}" title="Лассо"><i class="fas fa-draw-polygon"></i><span>Лассо</span></div>
-                        <div class="tool-btn" id="btnLouver" role="button" tabindex="0" aria-pressed="false" onclick="setTool('louver')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('louver')}" title="Лувер"><i class="fas fa-bars"></i><span>Лувер</span></div>
                         <div class="tool-btn" id="btnMove" role="button" tabindex="0" aria-pressed="false" onclick="setTool('move')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('move')}" title="Сдвиг"><i class="fas fa-hand-paper"></i><span>Сдвиг</span></div>
+                    </div>
+                    <div class="floating-contour-settings" id="contourSettings" aria-label="Параметры инструмента Контур" onclick="event.stopPropagation()">
+                        <label>Форма выделения</label>
+                        <div class="contour-choice-row">
+                            <button type="button" class="contour-choice active" id="contourShapeRect" onclick="setContourShape('rect')">Прямоугольник</button>
+                            <button type="button" class="contour-choice" id="contourShapePolygon" onclick="setContourShape('polygon')">Многоугольник</button>
+                        </div>
+                        <label>Материал</label>
+                        <div class="contour-choice-row">
+                            <button type="button" class="contour-choice active" id="contourMaterialPanel" onclick="setContourMaterial('panel')">Панель</button>
+                            <button type="button" class="contour-choice" id="contourMaterialLouver" onclick="setContourMaterial('louver')">Лувер</button>
+                        </div>
                     </div>
                     <div class="floating-louver-settings" id="louverSettings">
                         <label>Артикул лувера:</label>
@@ -801,6 +821,8 @@
     let img = new Image();
     let zones = [];
     let currentTool = 'panel';
+    let contourShape = 'rect';
+    let contourMaterialType = 'panel';
     let currentProjectId = null;
     let undoStack = [], redoStack = [];
     let isDrawingRect = false;
@@ -1925,19 +1947,48 @@
 
     /* ============ ИНСТРУМЕНТЫ ============ */
     function setTool(tool) {
+        if (tool === 'panel') { contourShape = 'rect'; contourMaterialType = 'panel'; tool = 'contour'; }
+        if (tool === 'custom') { contourShape = 'polygon'; contourMaterialType = 'panel'; tool = 'contour'; }
+        if (tool === 'louver') { contourShape = 'rect'; contourMaterialType = 'louver'; tool = 'contour'; }
         currentTool = tool;
         document.querySelectorAll('.floating-tools .tool-btn').forEach(b => {
             b.classList.remove('active');
             b.setAttribute('aria-pressed', 'false');
         });
-        const map = { autoContour: 'btnAutoContour', intelligentScissors: 'btnIntelligentScissors', panel: 'btnPanel', custom: 'btnPoly', louver: 'btnLouver', move: 'btnMove' };
+        const map = { autoContour: 'btnAutoContour', contour: 'btnContour', intelligentScissors: 'btnIntelligentScissors', move: 'btnMove' };
         const btn = document.getElementById(map[tool]);
         if (btn) { btn.classList.add('active'); btn.setAttribute('aria-pressed', 'true'); }
-        const louverSettings = document.getElementById('louverSettings');
-        if (tool === 'louver') louverSettings.style.display = 'flex';
-        else louverSettings.style.display = 'none';
+        document.getElementById('louverSettings').style.display = tool === 'contour' && contourMaterialType === 'louver' ? 'flex' : 'none';
+        if (tool !== 'contour') document.getElementById('contourSettings').classList.remove('open');
+        updateContourChoiceUI();
         canvas.style.cursor = tool === 'move' ? 'grab' : 'crosshair';
         cancelZone();
+    }
+    function updateContourChoiceUI() {
+        document.getElementById('contourShapeRect')?.classList.toggle('active', contourShape === 'rect');
+        document.getElementById('contourShapePolygon')?.classList.toggle('active', contourShape === 'polygon');
+        document.getElementById('contourMaterialPanel')?.classList.toggle('active', contourMaterialType === 'panel');
+        document.getElementById('contourMaterialLouver')?.classList.toggle('active', contourMaterialType === 'louver');
+    }
+    function toggleContourSettings() {
+        const panel = document.getElementById('contourSettings');
+        if (!panel) return;
+        panel.classList.toggle('open');
+        updateContourChoiceUI();
+    }
+    function setContourShape(shape) {
+        if (shape !== 'rect' && shape !== 'polygon') return;
+        contourShape = shape;
+        setTool('contour');
+        document.getElementById('contourSettings').classList.add('open');
+        updateContourChoiceUI();
+    }
+    function setContourMaterial(material) {
+        if (material !== 'panel' && material !== 'louver') return;
+        contourMaterialType = material;
+        setTool('contour');
+        document.getElementById('contourSettings').classList.add('open');
+        updateContourChoiceUI();
     }
 
     /* ============ ЗАГРУЗКА PDF ============ */
@@ -2540,7 +2591,8 @@
                 }
             }
         }
-        if (currentTool !== 'custom' && currentTool !== 'autoContour') {
+        const polygonMode = currentTool === 'autoContour' || (currentTool === 'contour' && contourShape === 'polygon');
+        if (!polygonMode) {
             isDrawingRect = true; startX = pos.x; startY = pos.y; currentX = startX; currentY = startY;
         } else {
             if (!isDrawingPoly) {
@@ -2644,10 +2696,10 @@
         const x = Math.min(startX, currentX), y = Math.min(startY, currentY);
         const w = Math.abs(currentX - startX), h = Math.abs(currentY - startY);
         if (w < 15 || h < 15) { redrawCanvas(); return; }
-        const isLouver = currentTool === 'louver';
+        const isLouver = currentTool === 'contour' ? contourMaterialType === 'louver' : currentTool === 'louver';
         const defaultW = isLouver ? getLouverWidth() : PANEL_STD_W;
         pendingZone = {
-            id: 'z' + Date.now(), type: currentTool,
+            id: 'z' + Date.now(), type: isLouver ? 'louver' : 'panel',
             x, y, w, h,
             realWidth: defaultW,
             realHeight: parseFloat(document.getElementById('wallH').value),
@@ -2807,8 +2859,11 @@
             if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y;
             if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y;
         });
+        const isAutoContour = currentTool === 'autoContour';
+        const materialType = currentTool === 'contour' ? contourMaterialType : 'panel';
+        const requiresManualGeometry = isAutoContour || (currentTool === 'contour' && materialType === 'louver');
         let contourPoints = [...polyPoints], contourConfidence = 1;
-        if (currentTool === 'autoContour') {
+        if (isAutoContour) {
             const refined = refineAutoContour(contourPoints);
             contourPoints = refined.points;
             contourConfidence = refined.confidence;
@@ -2816,16 +2871,16 @@
         let refinedMinX = Infinity, refinedMinY = Infinity, refinedMaxX = -Infinity, refinedMaxY = -Infinity;
         contourPoints.forEach(p => { refinedMinX = Math.min(refinedMinX, p.x); refinedMinY = Math.min(refinedMinY, p.y); refinedMaxX = Math.max(refinedMaxX, p.x); refinedMaxY = Math.max(refinedMaxY, p.y); });
         pendingZone = {
-            id: 'z' + Date.now(), type: 'custom',
+            id: 'z' + Date.now(), type: materialType,
             x: refinedMinX, y: refinedMinY, w: refinedMaxX - refinedMinX, h: refinedMaxY - refinedMinY,
-            realWidth: '', realHeight: currentTool === 'autoContour' ? '' : parseFloat(document.getElementById('wallH').value),
+            realWidth: '', realHeight: requiresManualGeometry ? '' : parseFloat(document.getElementById('wallH').value),
             isPoly: true, points: contourPoints,
             pg: currentPageIndex,
-            panelArt: document.getElementById('panelType').value,
-            louverArt: null,
-            needsManualGeometry: currentTool === 'autoContour' ? 1 : 0,
-            dimensionSource: currentTool === 'autoContour' ? 'missing' : '',
-            contourConfidence: currentTool === 'autoContour' ? contourConfidence : 1
+            panelArt: materialType === 'panel' ? document.getElementById('panelType').value : null,
+            louverArt: materialType === 'louver' ? document.getElementById('louverWidth').value : null,
+            needsManualGeometry: requiresManualGeometry ? 1 : 0,
+            dimensionSource: requiresManualGeometry ? 'missing' : '',
+            contourConfidence: isAutoContour ? contourConfidence : 1
         };
         showModal(pendingZone.realWidth, pendingZone.realHeight, false);
     }
@@ -4342,7 +4397,7 @@
     catLb.addEventListener('click',function(e){if(e.target===catLb)catLbClose()});
     clbX.addEventListener('click',catLbClose);
     clbP.addEventListener('click',function(){const sl=document.getElementById('clbL');catPick(catLb.dataset.k,sl?sl.value:(clbP.dataset.lk||''))});
-    document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(catLb.style.display==='block')catLbClose();else if(catM.style.display==='block')catClose()}});
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'){const contour=document.getElementById('contourSettings');if(contour&&contour.classList.contains('open')){contour.classList.remove('open');return}if(catLb.style.display==='block')catLbClose();else if(catM.style.display==='block')catClose()}});
     catInit();
 </script>
 
