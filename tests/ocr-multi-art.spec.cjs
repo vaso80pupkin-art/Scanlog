@@ -124,6 +124,41 @@ test('не перезаписывает вручную заданный разм
   expect(result).toEqual({ applied: 0, width: 777, height: 888, source: 'manual' });
 });
 
+test('считает площадь многоугольной зоны по форме, а не по полному прямоугольнику', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    currentWastePercent = 0;
+    zones = [{
+      type: 'panel', panelArt: 'K01-127X', louverArt: null, qty: 1, pg: 0,
+      realWidth: 1000, realHeight: 2000, isPoly: true,
+      points: [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 0, y: 2000 }]
+    }];
+    const counts = computeCounts();
+    return { area: counts.areaSqM, elements: counts.elements, panelCount: counts.totalPanels };
+  });
+  expect(result).toEqual({ area: 1, elements: 1, panelCount: 1 });
+});
+
+test('разделяет многоугольные панели и лувера по артикулам в расчёте', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    currentWastePercent = 0;
+    zones = [
+      { type: 'panel', panelArt: 'K01-127X', louverArt: null, qty: 1, pg: 0, realWidth: 1000, realHeight: 2000, isPoly: true, points: [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 0, y: 2000 }] },
+      { type: 'panel', panelArt: 'H006-H', louverArt: null, qty: 1, pg: 0, realWidth: 1000, realHeight: 2000, isPoly: true, points: [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 0, y: 2000 }] },
+      { type: 'louver', panelArt: null, louverArt: 'K01-17N', qty: 1, pg: 0, realWidth: 900, realHeight: 1800, isPoly: true, points: [{ x: 0, y: 0 }, { x: 900, y: 0 }, { x: 0, y: 1800 }] }
+    ];
+    calculate();
+    const counts = computeCounts();
+    const materialRows = Array.from(document.querySelectorAll('#invoiceBody tr')).map(row => row.cells[1]?.textContent.trim() || '').filter(text => text.includes('Бамбуковая панель') || text.includes('Лувер'));
+    return { panelArts: counts.panels.map(item => item.art), louverArts: counts.louvers.map(item => item.art), materialRows, area: counts.areaSqM };
+  });
+  expect(result.panelArts).toEqual(['K01-127X', 'H006-H']);
+  expect(result.louverArts).toEqual(['K01-17N']);
+  expect(result.materialRows).toHaveLength(3);
+  expect(result.area).toBeCloseTo(2.81, 2);
+});
+
 test('назначает разные артикулы найденным областям и сохраняет их в зонах', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());
