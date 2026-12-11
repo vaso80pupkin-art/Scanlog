@@ -129,7 +129,10 @@
         .table-input-price:focus, .table-input-qty:focus, .table-input-text:focus { border-color: var(--accent); background: var(--bg-input); }
         .invoice-table .total-cell { text-align: right; font-weight: bold; color: var(--accent); }
         .total-row { display: flex; justify-content: space-between; font-size: 20px; font-weight: bold; color: var(--accent); margin-top: 15px; padding-top: 10px; border-top: 2px dashed var(--border); }
-        .modal-overlay { display: none; position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); }
+        .modal-overlay { display: none; position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,0.7); }
+        .dimension-inputs { display: flex; align-items: center; gap: 8px; }
+        .dimension-inputs .dimension-input { flex: 1; min-width: 0; }
+        .dimension-separator { color: var(--accent); font-size: 20px; font-weight: 700; line-height: 1; }
         .modal { position: absolute; bottom: 30px; right: 30px; background: var(--bg-panel); border: 1px solid var(--accent); border-radius: 12px; padding: 25px; width: 320px; box-shadow: 0 10px 50px var(--shadow); animation: slideUp 0.3s ease; }
         .modal h3 { color: var(--accent); margin-bottom: 15px; font-size: 16px; text-align: center; }
         .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
@@ -485,9 +488,11 @@
 
     <div class="modal-overlay" id="modalOverlay">
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalOverlayTitle">
-            <h3 id="modalOverlayTitle"><i class="fas fa-ruler-combined"></i> Ширина детали (мм)</h3>
-            <div class="input-group">
-                <input type="number" id="inputRealWidth" placeholder="1210" inputmode="numeric">
+            <h3 id="modalOverlayTitle"><i class="fas fa-ruler-combined"></i> Размер детали (мм)</h3>
+            <div class="input-group dimension-inputs">
+                <input type="number" class="dimension-input" id="inputRealWidth" placeholder="1210" inputmode="numeric" aria-label="Ширина детали">
+                <span class="dimension-separator" aria-hidden="true">×</span>
+                <input type="number" class="dimension-input" id="inputRealHeight" placeholder="2800" inputmode="numeric" aria-label="Высота детали">
             </div>
             <div class="modal-actions">
                 <button class="btn-action" onclick="cancelZone()">Отмена</button>
@@ -1590,7 +1595,9 @@
         document.getElementById('invoiceDate').addEventListener('input', () => { updatePrintHeader(); scheduleSave(); });
         document.getElementById('wallW').addEventListener('input', () => scheduleSave());
         document.getElementById('wallW').addEventListener('change', () => { calculate(); scheduleSave(); });
-        document.getElementById('inputRealWidth').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveZone(); } });
+        ['inputRealWidth', 'inputRealHeight'].forEach(id => {
+            document.getElementById(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveZone(); } });
+        });
         document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(saveTimeout); saveState(); } });
         window.addEventListener('pagehide', () => { clearTimeout(saveTimeout); saveState(); });
         window.addEventListener('pointercancel', () => window.dispatchEvent(new Event('pointerup')));
@@ -2347,7 +2354,7 @@
             panelArt: isLouver ? null : document.getElementById('panelType').value,
             louverArt: isLouver ? document.getElementById('louverWidth').value : null
         };
-        showModal(pendingZone.realWidth, false);
+        showModal(pendingZone.realWidth, pendingZone.realHeight, false);
     }
     function finishPolygon() {
         if (!isDrawingPoly) return;
@@ -2368,11 +2375,13 @@
             panelArt: document.getElementById('panelType').value,
             louverArt: null
         };
-        showModal(pendingZone.realWidth, false);
+        showModal(pendingZone.realWidth, pendingZone.realHeight, false);
     }
-    function showModal(w, isEditing) {
+    function showModal(w, h, isEditing) {
         document.getElementById('inputRealWidth').value = w || '';
+        document.getElementById('inputRealHeight').value = h || '';
         document.getElementById('inputRealWidth').style.borderColor = '';
+        document.getElementById('inputRealHeight').style.borderColor = '';
         document.getElementById('modalOverlay').style.display = 'block';
         setTimeout(() => document.getElementById('inputRealWidth').focus(), 100);
         editingZoneId = isEditing ? pendingZone.id : null;
@@ -2388,13 +2397,17 @@
     function saveZone() {
         if (!pendingZone) { cancelZone(); return; }
         const rw = parseFloat(document.getElementById('inputRealWidth').value);
-        if (!(rw > 0)) {
-            const inp = document.getElementById('inputRealWidth');
-            inp.style.borderColor = 'var(--danger)';
-            inp.focus();
+        const rh = parseFloat(document.getElementById('inputRealHeight').value);
+        if (!(rw > 0) || !(rh > 0)) {
+            const widthInput = document.getElementById('inputRealWidth');
+            const heightInput = document.getElementById('inputRealHeight');
+            widthInput.style.borderColor = rw > 0 ? '' : 'var(--danger)';
+            heightInput.style.borderColor = rh > 0 ? '' : 'var(--danger)';
+            (rw > 0 ? heightInput : widthInput).focus();
             return;
         }
         pendingZone.realWidth = rw;
+        pendingZone.realHeight = rh;
         pushHistory();
         if (editingZoneId) {
             const idx = zones.findIndex(z => z.id === editingZoneId);
