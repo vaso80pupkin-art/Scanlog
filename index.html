@@ -89,8 +89,9 @@
         .learning-status { font-size: 11px; color: var(--text-muted); white-space: nowrap; padding: 0 4px; align-self: center; }
         .canvas-container { flex-grow: 1; position: relative; display: flex; justify-content: center; align-items: center; overflow: hidden; padding: 20px; background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 20px 20px; }
         .theme-brand .canvas-container { background-color: var(--bg-dark); background-image: var(--brand-logo-bg), radial-gradient(var(--border) 1px, transparent 1px); background-size: 60% auto, 20px 20px; background-position: center center, top left; background-repeat: no-repeat, repeat; }
-        .floating-tools-wrapper { position: absolute; top: 20px; left: 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; z-index: 30; }
-        .floating-tools { background: rgba(28, 31, 38, 0.9); border: 1px solid var(--border); padding: 8px; border-radius: 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 5px 20px var(--shadow); backdrop-filter: blur(10px); }
+        .floating-tools-wrapper { position: absolute; top: 20px; left: 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; z-index: 30; cursor: grab; touch-action: none; user-select: none; }
+        .floating-tools-wrapper.dragging { cursor: grabbing; }
+        .floating-tools { background: rgba(28, 31, 38, 0.9); border: 1px solid var(--border); padding: 8px; border-radius: 12px; display: flex; flex-direction: row; gap: 8px; box-shadow: 0 5px 20px var(--shadow); backdrop-filter: blur(10px); }
         .theme-light .floating-tools, .theme-brand .floating-tools { background: rgba(255, 255, 255, 0.95); }
         .floating-tools .tool-btn { width: 44px; height: 44px; border-radius: 8px; display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; font-size: 10px; font-weight: 600; color: var(--text-main); cursor: pointer; white-space: nowrap; }
         .floating-tools .tool-btn:hover { background: var(--bg-input); }
@@ -705,11 +706,14 @@
     let currentWastePercent = 10;
     let currentZoom = 1.0;
     const MIN_ZOOM = 0.1, MAX_ZOOM = 10.0;
+    const DEFAULT_LOAD_ZOOM = 0.92;
     let panX = 0, panY = 0;
     let isPanning = false, startPanX = 0, startPanY = 0, initialPanX = 0, initialPanY = 0;
     let activePointers = new Map();
     let isPinching = false;
     let initialPinchDistance = 0, initialPinchZoom = 1.0;
+    let toolPanelDrag = null;
+    let suppressToolPanelClick = false;
     let manualItems = [];
     let rowCounter = 0;
     let saveTimeout = null, saveIndicatorTimeout = null, lastSaveIndicatorShow = 0, wasteDebounce = null;
@@ -1133,7 +1137,7 @@
         updatePrintHeader();
         calculate();
         renderList();
-        fitToScreen();
+        setDefaultLoadZoom();
         if (img.src) redrawCanvas();
     }
     async function deleteProject(id) {
@@ -1306,6 +1310,83 @@
         document.getElementById('sidebarOverlay').classList.toggle('open');
     }
 
+    function clampToolPanelPosition(left, top) {
+        const wrapper = document.querySelector('.floating-tools-wrapper');
+        const container = document.getElementById('canvasContainer');
+        if (!wrapper || !container) return { left, top };
+        const maxLeft = Math.max(0, container.clientWidth - wrapper.offsetWidth - 8);
+        const maxTop = Math.max(0, container.clientHeight - wrapper.offsetHeight - 8);
+        return {
+            left: Math.max(8, Math.min(maxLeft, left)),
+            top: Math.max(8, Math.min(maxTop, top))
+        };
+    }
+    function applyToolPanelPosition(left, top, save = true) {
+        const wrapper = document.querySelector('.floating-tools-wrapper');
+        if (!wrapper) return;
+        const p = clampToolPanelPosition(left, top);
+        wrapper.style.left = p.left + 'px';
+        wrapper.style.top = p.top + 'px';
+        if (save) localStorage.setItem('forone_tool_panel_position', JSON.stringify(p));
+    }
+    function restoreToolPanelPosition() {
+        try {
+            const raw = JSON.parse(localStorage.getItem('forone_tool_panel_position') || 'null');
+            if (raw && Number.isFinite(raw.left) && Number.isFinite(raw.top)) {
+                applyToolPanelPosition(raw.left, raw.top, false);
+            }
+        } catch (_) {}
+    }
+    function initToolPanelDrag() {
+        const wrapper = document.querySelector('.floating-tools-wrapper');
+        if (!wrapper) return;
+        wrapper.addEventListener('pointerdown', (e) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            const rect = wrapper.getBoundingClientRect();
+            const containerRect = document.getElementById('canvasContainer').getBoundingClientRect();
+            toolPanelDrag = {
+                pointerId: e.pointerId,
+                startX: e.clientX,
+                startY: e.clientY,
+                startLeft: rect.left - containerRect.left,
+                startTop: rect.top - containerRect.top,
+                moved: false
+            };
+            wrapper.setPointerCapture?.(e.pointerId);
+        });
+        wrapper.addEventListener('pointermove', (e) => {
+            if (!toolPanelDrag || e.pointerId !== toolPanelDrag.pointerId) return;
+            const dx = e.clientX - toolPanelDrag.startX;
+            const dy = e.clientY - toolPanelDrag.startY;
+            if (Math.hypot(dx, dy) > 4) toolPanelDrag.moved = true;
+            if (!toolPanelDrag.moved) return;
+            wrapper.classList.add('dragging');
+            applyToolPanelPosition(toolPanelDrag.startLeft + dx, toolPanelDrag.startTop + dy);
+            e.preventDefault();
+        });
+        const finishDrag = (e) => {
+            if (!toolPanelDrag || (e.pointerId !== undefined && e.pointerId !== toolPanelDrag.pointerId)) return;
+            suppressToolPanelClick = toolPanelDrag.moved;
+            wrapper.classList.remove('dragging');
+            wrapper.releasePointerCapture?.(toolPanelDrag.pointerId);
+            toolPanelDrag = null;
+        };
+        wrapper.addEventListener('pointerup', finishDrag);
+        wrapper.addEventListener('pointercancel', finishDrag);
+        wrapper.addEventListener('click', (e) => {
+            if (!suppressToolPanelClick) return;
+            e.preventDefault();
+            e.stopPropagation();
+            suppressToolPanelClick = false;
+        }, true);
+        window.addEventListener('resize', () => {
+            const rect = wrapper.getBoundingClientRect();
+            const containerRect = document.getElementById('canvasContainer').getBoundingClientRect();
+            applyToolPanelPosition(rect.left - containerRect.left, rect.top - containerRect.top, false);
+        });
+        restoreToolPanelPosition();
+    }
+
     /* ============ ИНИЦИАЛИЗАЦИЯ ============ */
     const forOneInit = async () => {
         canvas = document.getElementById('canvas');
@@ -1316,6 +1397,7 @@
         canvas.addEventListener('pointercancel', handlePointerUp);
         canvas.addEventListener('pointerleave', handlePointerUp);
         canvas.addEventListener('dblclick', finishPolygon);
+        initToolPanelDrag();
         canvas.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             if (isDrawingPoly || isDrawingRect) cancelZone();
@@ -1431,6 +1513,11 @@
         applyZoom(newZoom);
         scheduleSave();
     }
+    function setDefaultLoadZoom() {
+        panX = 0; panY = 0;
+        applyZoom(DEFAULT_LOAD_ZOOM);
+        scheduleSave();
+    }
     function resetView() { fitToScreen(); }
     function updateWaste(val) {
         currentWastePercent = parseInt(val);
@@ -1542,7 +1629,7 @@
                 p.w = img.width; p.h = img.height;
                 document.getElementById('emptyState').style.display = 'none';
                 canvas.style.display = 'block';
-                fitToScreen();
+                setDefaultLoadZoom();
                 redrawCanvas();
                 resolve();
             };
