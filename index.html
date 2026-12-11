@@ -685,6 +685,7 @@
             "K01-38M": {"name": "БП Серия Ткань K01-38M","retail": 55000,"partner": 38500},
             "K01-53N": {"name": "БП Серия Ткань K01-53N","retail": 50000,"partner": 35000},
             "H149-PP1": {"name": "БП Серия Ткань H149-PP1","retail": 55000,"partner": 38500},
+            "H091-Y": {"name": "БП Серия Ткань H091-Y","retail": 55000,"partner": 38500},
             "K01-03-22X": {"name": "БП Серия Ткань K01-03-22X","retail": 50000,"partner": 35000},
             "H241-YP": {"name": "БП Серия Кожа H241-YP","retail": 55000,"partner": 38500},
             "K01-54H": {"name": "БП Серия Кожа K01-54H","retail": 50000,"partner": 35000},
@@ -730,6 +731,7 @@
             "H198-Y": {"name": "Лувер 150XCC (H198-Y)","retail": 10000,"partner": 7000},
             "K01-204N": {"name": "Лувер 150XCC (K01-204N)","retail": 8000,"partner": 5600},
             "K01-53N": {"name": "Лувер 90WYCC (K01-53N)","retail": 8000,"partner": 5600},
+            "H091-Y": {"name": "Лувер (H091-Y)","retail": 10000,"partner": 7000},
             "K01-03-22X": {"name": "Лувер 150XCC (K01-03-22X)","retail": 10000,"partner": 7000},
             "H003-H": {"name": "Лувер 150SXWGS (H003-H)","retail": 10000,"partner": 7000},
             "H003-H#160GS": {"name": "Лувер 160GS (H003-H)","retail": 10000,"partner": 7000},
@@ -765,7 +767,7 @@
         "profiles": {
             "connect": {"name": "Профиль соединительный","retail": 3500,"partner": 2450},
             "finish": {"name": "Профиль завершающий","retail": 3000,"partner": 2100},
-            "inner": {"name": "Профиль внутренний угловой","retail": 5000,"partner": 3500},
+            "inner": {"name": "Профиль внутренний угловой","retail": 6000,"partner": 4200},
             "outer": {"name": "Профиль наружный угловой","retail": 5000,"partner": 3500},
             "gangle": {"name": "Г-образный угол (10*10, 15*15, 20*20)","retail": 5000,"partner": 3500},
             "glue": {"name": "Клей","retail": 1500,"partner": 1300}
@@ -3792,8 +3794,8 @@
 
 <script>
     /* ===== Каталог панелей (карточки, цены) ===== */
-    const META_DEF={"H006-H": ["Серия Дерево", 3, 1, 1, 1], "H198-Y": ["Серия Дерево", 3, 1, 1, 1], "H003-H": ["Серия Дерево", 3, 1, 1, 1], "K01-194N": ["Серия Дерево", 2, 1, 1, 1], "K01-204N": ["Серия Дерево", 2, 1, 1, 1], "K01-203N": ["Серия Дерево", 2, 1, 1, 1], "K01-174X": ["Серия Мрамор", 0, null, null, null], "K01-176X": ["Серия Мрамор", 0, null, null, null], "M/P-089R": ["Серия Мрамор", 0, null, null, null], "H127-PP2": ["Однотонная матовая", 0, null, null, null], "H234-YP": ["Однотонная глянец", 0, 1, null, null], "H072-YP": ["Однотонная матовая", 0, null, null, null], "H205-YP": ["Однотонная матовая", 4, 1, 1, 1], "K01-187N": ["Однотонная матовая", 3, 1, 1, 1], "K01-17N": ["Однотонная матовая", 0, 1, null, null], "K01-135X": ["Серия Ткань", 0, 1, null, null], "K01-136X": ["Серия Ткань", 0, 1, null, null], "H098-F": ["Серия Ткань", 0, 1, null, null], "H093-F": ["Серия Ткань", 0, 1, null, null], "K01-38M": ["Серия Ткань", 3, 1, 1, 1], "K01-53N": ["Серия Ткань", 0, 1, null, null, "K01-53H"], "H149-PP1": ["Серия Ткань", 4, 1, 1, 1], "K01-03-22X": ["Серия Ткань", 0, 1, null, null], "H241-YP": ["Серия Кожа", 0, 1, null, null], "K01-54H": ["Серия Кожа", 0, 1, null, null], "M/P-001U": ["Мозайка", 0, null, null, null], "K01-18N": ["Оливка", 0, 1, null, null], "M/P-065C": ["Марсала", 0, null, null, null], "M/P-093R": ["Серия Дерево", 4, 0, 1, 0], "M/P-092R": ["Серия Дерево", 4, 0, 1, 0], "254M": ["Серия Ткань", 3, 1, 1, 1, "K01-254M"], "M/Q-96V": ["Металл бронза", 0, null, null, null], "M/Q-95V": ["Металл серебро", 5, 0, 1, 0], "M/P-100Q": ["Серия Ткань", 0, null, null, null], "M/H-271Y": ["Серия Ткань", 0, 1, null, null], "M/H-270Y": ["Серия Ткань", 3, 1, 1, 1], "K01-110X": ["Серия Дерево", 1, 1, 0, 1], "K01-171X": ["Серия Дерево", 1, 1, 0, 1], "H236-YP": ["Однотонная матовая", 0, 1, null, null], "M/H-215Y": ["Серия Мрамор", 0, null, null, null], "M/K01-HM005R": ["Серия Ткань", 4, 0, 1, 0], "K01-62H": ["Серия Ткань", 0, 1, null, null], "K01-63H": ["Серия Ткань", 0, 1, null, null], "K01-120X": ["Серия Ткань", 0, 1, null, null], "K01-127X": ["Серия Ткань", 0, 1, null, null], "K01-124X": ["Серия Ткань", 0, 1, null, null], "K01-133X": ["Серия Ткань", 0, 1, null, null], "QK098X": ["Серия Мрамор", 0, null, null, null], "QK099X": ["Серия Мрамор", 0, null, null, null], "K01-277A": ["Серия Ткань", 0, null, null, null], "K01-140X": ["Серия Мрамор", 0, null, null, null], "K01-206N": ["Серия Дерево", 2, 1, 1, 1], "K01-212H": ["Серия Камень", 0, 1, null, null], "K01-247N": ["Серия Дерево", 2, 1, 1, 1], "M/K02-043T": ["Серия Оливка 5ММ 3m", 0, null, null, null], "M/P-028K": ["Серия Металл", 0, null, null, null], "M/Q-105A": ["Серия Зеркало", 0, null, null, null], "H091-Y": ["Серия Ткань", 0, 1, 1, 1]};
-    let META={};const CAT_KEY='forone_catalog_v34_01';const CAT_REV=1;let catF={q:'',s:'',L:0,D:0,P:0};
+    const META_DEF={"H006-H": ["Серия Дерево", 3, 1, 1, 1], "H198-Y": ["Серия Дерево", 3, 1, 1, 1], "H003-H": ["Серия Дерево", 3, 1, 1, 1], "K01-194N": ["Серия Дерево", 2, 1, 1, 1], "K01-204N": ["Серия Дерево", 2, 1, 1, 1], "K01-203N": ["Серия Дерево", 2, 1, 1, 1], "K01-174X": ["Серия Мрамор", 0, null, null, null], "K01-176X": ["Серия Мрамор", 0, null, null, null], "M/P-089R": ["Серия Мрамор", 0, null, null, null], "H127-PP2": ["Однотонная матовая", 0, null, null, null], "H234-YP": ["Однотонная глянец", 0, 1, null, null], "H072-YP": ["Однотонная матовая", 0, null, null, null], "H205-YP": ["Однотонная матовая", 4, 1, 1, 1], "K01-187N": ["Однотонная матовая", 3, 1, 1, 1], "K01-17N": ["Однотонная матовая", 0, 1, null, null], "K01-135X": ["Серия Ткань", 0, 1, null, null], "K01-136X": ["Серия Ткань", 0, 1, null, null], "H098-F": ["Серия Ткань", 0, 1, null, null], "H093-F": ["Серия Ткань", 0, 1, null, null], "K01-38M": ["Серия Ткань", 3, 1, 1, 1], "K01-53N": ["Серия Ткань", 0, 1, null, null], "H149-PP1": ["Серия Ткань", 4, 1, 1, 1], "K01-03-22X": ["Серия Ткань", 0, 1, null, null], "H241-YP": ["Серия Кожа", 0, 1, null, null], "K01-54H": ["Серия Кожа", 0, 1, null, null], "M/P-001U": ["Мозайка", 0, null, null, null], "K01-18N": ["Оливка", 0, 1, null, null], "M/P-065C": ["Марсала", 0, null, null, null], "M/P-093R": ["Серия Дерево", 4, 0, 1, 0], "M/P-092R": ["Серия Дерево", 4, 0, 1, 0], "254M": ["Серия Ткань", 3, 1, 1, 1, "K01-254M"], "M/Q-96V": ["Металл бронза", 0, null, null, null], "M/Q-95V": ["Металл серебро", 5, 0, 1, 0], "M/P-100Q": ["Серия Ткань", 0, null, null, null], "M/H-271Y": ["Серия Ткань", 0, 1, null, null], "M/H-270Y": ["Серия Ткань", 3, 1, 1, 1], "K01-110X": ["Серия Дерево", 1, 1, 0, 1], "K01-171X": ["Серия Дерево", 1, 1, 0, 1], "H236-YP": ["Однотонная матовая", 0, 1, null, null], "M/H-215Y": ["Серия Мрамор", 0, null, null, null], "M/K01-HM005R": ["Серия Ткань", 4, 0, 1, 0], "K01-62H": ["Серия Ткань", 0, 1, null, null], "K01-63H": ["Серия Ткань", 0, 1, null, null], "K01-120X": ["Серия Ткань", 0, 1, null, null], "K01-127X": ["Серия Ткань", 0, 1, null, null], "K01-124X": ["Серия Ткань", 0, 1, null, null], "K01-133X": ["Серия Ткань", 0, 1, null, null], "QK098X": ["Серия Мрамор", 0, null, null, null], "QK099X": ["Серия Мрамор", 0, null, null, null], "K01-277A": ["Серия Ткань", 0, null, null, null], "K01-140X": ["Серия Мрамор", 0, null, null, null], "K01-206N": ["Серия Дерево", 2, 1, 1, 1], "K01-212H": ["Серия Камень", 0, 1, null, null], "K01-247N": ["Серия Дерево", 2, 1, 1, 1], "M/K02-043T": ["Серия Оливка 5ММ 3m", 0, null, null, null], "M/P-028K": ["Серия Металл", 0, null, null, null], "M/Q-105A": ["Серия Зеркало", 0, null, null, null], "H091-Y": ["Серия Ткань", 0, 1, 1, 1]};
+    let META={};const CAT_KEY='forone_catalog_v34_01';const CAT_REV=2;let catF={q:'',s:'',L:0,D:0,P:0};
     const PDFCAT={"K01-03-22X":[2,"Ткань",1,1,1],"K01-110X":[3,"Дерево",1,1,1],"K01-135X":[4,"Ткань",1,1,1],"K01-136X":[5,"Ткань",1,1,1],"K01-140X":[6,"Мрамор",1,1,1],"K01-171X":[7,"Дерево",1,1,1],"K01-174X":[8,"Мрамор",1,1,1],"K01-176X":[9,"Мрамор",1,1,1],"QK098X":[10,"Мрамор",1,1,1],"QK099X":[11,"Мрамор",1,1,1],"K01-120X":[12,"Ткань",1,1,1],"K01-124X":[13,"Ткань",1,1,1],"K01-127X":[14,"Ткань",1,1,1],"K01-133X":[15,"Ткань",1,1,1],"K01-212H":[16,"Арт-узор",1,1,1],"K01-53N":[17,"Кожа",1,1,1],"K01-54H":[18,"Кожа",1,1,1],"K01-62H":[19,"Кожа",1,1,1],"K01-63H":[20,"Кожа",1,1,1],"K01-17N":[21,"Skin Feel (матовая)",1,1,1],"K01-18N":[22,"Skin Feel (матовая)",1,1,1],"K01-194N":[23,"Дерево",1,1,1],"K01-203N":[24,"Дерево",1,1,1],"K01-204N":[25,"Дерево",1,1,1],"K01-206N":[26,"Дерево",1,1,1],"K01-247N":[27,"Дерево",1,1,1],"254M":[28,"Ткань",1,1,1],"K01-38M":[29,"Ткань",1,1,1],"K01-187N":[30,"Skin Feel (матовая)",1,1,1],"H093-F":[31,"Ткань",1,1,1],"H098-F":[32,"Ткань",1,1,1],"H003-H":[33,"Дерево",1,1,1],"H006-H":[34,"Дерево",1,1,1],"H198-Y":[35,"Дерево",1,1,1],"M/H-215Y":[36,"Мрамор",1,1,1],"M/H-270Y":[37,"Ткань",1,1,1],"M/H-271Y":[38,"Ткань",1,1,1],"H091-Y":[39,"Ткань",1,1,1],"H072-YP":[40,"Однотонная",1,1,1],"H205-YP":[41,"Однотонная",1,1,1],"H234-YP":[42,"Однотонная",1,1,1],"H236-YP":[43,"Однотонная",1,1,1],"H241-YP":[44,"Кожа",1,1,1],"H149-PP1":[45,"Ткань",1,1,1],"H127-PP2":[46,"Skin Feel (матовая)",1,1,1],"M/P-001U":[47,"Арт-узор",0,0,0],"M/P-100Q":[48,"Ткань",0,0,0],"M/P-065C":[49,"Однотонная",0,1,0],"M/P-089R":[50,"Мрамор",0,1,0],"M/P-092R":[51,"Дерево",0,1,0],"M/P-093R":[52,"Дерево",0,1,0],"M/K01-HM005R":[53,"Ткань",0,0,0],"M/Q-95V":[54,"Металл",0,0,0],"M/Q-96V":[55,"Металл",0,0,0]};
     const thumbCache={};
     function thumbUrl(a){
@@ -3810,6 +3812,7 @@
         for(const k of Object.keys(catalog.panels))if(!META[k])META[k]={art:k,series:'',stars:0,L:catalog.louvers[k]?1:null,D:null,P:null};
         let s=null;
         try{s=JSON.parse(localStorage.getItem(CAT_KEY)||'null');if(s)catApply(s)}catch(e){s=null}
+        catNormalize();
         catEnsure();
         const first=!s||s.rev!==CAT_REV;
         catPdf(first);
@@ -3824,8 +3827,13 @@
     }
     function catKeyOk(k){return typeof k==='string'&&!/['"`\\<>&]/.test(k)}
     function catMerge(dst,src){if(src&&typeof src==='object')for(const k of Object.keys(src))if(catKeyOk(k)&&src[k]&&typeof src[k]==='object')dst[k]=src[k]}
+    function catNormalize(){
+        if(catalog.panels['K01-53H']){catalog.panels['K01-53N']={...catalog.panels['K01-53H'],...catalog.panels['K01-53N']};delete catalog.panels['K01-53H']}
+        if(catalog.louvers['K01-53H']){catalog.louvers['K01-53N']={...catalog.louvers['K01-53H'],...catalog.louvers['K01-53N']};delete catalog.louvers['K01-53H']}
+        delete META['K01-53H'];
+    }
     function catEnsure(){for(const k of Object.keys(META))if(!catalog.panels[k])catalog.panels[k]={name:'БП '+(META[k].series||'')+' '+META[k].art,retail:0,partner:0}}
-    function catApply(s){if(!s||typeof s!=='object')return;catMerge(catalog.panels,s.panels);catMerge(catalog.louvers,s.louvers);catMerge(META,s.META);catEnsure()}
+    function catApply(s){if(!s||typeof s!=='object')return;catMerge(catalog.panels,s.panels);catMerge(catalog.louvers,s.louvers);catMerge(META,s.META);catNormalize();catEnsure()}
     function catSave(){try{localStorage.setItem(CAT_KEY,JSON.stringify({rev:CAT_REV,panels:catalog.panels,louvers:catalog.louvers,META:META}))}catch(e){}}
     function catSel(){const a=panelType.value,b=louverWidth.value;populateSelects();if([...panelType.options].some(o=>o.value===a))panelType.value=a;if([...louverWidth.options].some(o=>o.value===b))louverWidth.value=b;syncSearchableSelect('panelType');syncSearchableSelect('louverWidth');try{updatePricesFromCatalog()}catch(e){}}
     function catOpen(){catM.style.display='block';catSeries();catRender()}

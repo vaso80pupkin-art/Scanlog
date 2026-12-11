@@ -114,6 +114,20 @@ test('позволяет вручную назначить артикул отд
   expect(result.zone).toEqual({ panelArt: 'K01-194N', louverArt: null, articleManual: 1 });
 });
 
+test('обновляет каталог по новым прайс-листам', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => ({
+    inner: catalog.profiles.inner,
+    panel: catalog.panels['H091-Y'],
+    louver: catalog.louvers['H091-Y'],
+    typoPresent: Object.prototype.hasOwnProperty.call(catalog.panels, 'K01-53H') || Object.prototype.hasOwnProperty.call(catalog.louvers, 'K01-53H')
+  }));
+  expect(result.inner).toEqual({ name: 'Профиль внутренний угловой', retail: 6000, partner: 4200 });
+  expect(result.panel).toEqual({ name: 'БП Серия Ткань H091-Y', retail: 55000, partner: 38500 });
+  expect(result.louver).toEqual({ name: 'Лувер (H091-Y)', retail: 10000, partner: 7000 });
+  expect(result.typoPresent).toBeFalsy();
+});
+
 test('при перелистывании список зон показывает только текущую страницу', async ({ page }) => {
   await page.goto('/');
   const result = await page.evaluate(() => {
