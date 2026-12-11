@@ -29,19 +29,20 @@ test('распознаёт локальные размеры рядом с зо�
     currentPageIndex = 0;
     zones = [
       { id: 'local-size-1', type: 'panel', x: 100, y: 100, w: 220, h: 500, realWidth: 0, realHeight: 0, pg: 0 },
-      { id: 'local-size-2', type: 'louver', x: 600, y: 100, w: 180, h: 500, realWidth: 999, realHeight: 999, pg: 0, sizeManual: 1 }
+      { id: 'local-size-2', type: 'louver', x: 600, y: 100, w: 180, h: 500, realWidth: 0, realHeight: 0, pg: 0 },
+      { id: 'local-size-3', type: 'panel', x: 900, y: 100, w: 180, h: 500, realWidth: 999, realHeight: 999, pg: 0, sizeManual: 1 }
     ];
     pdfTexts = [
-      { s: '155х950мм. - 1шт.', x: 130, y: 300, w: 150, h: 18, ocr: 0 },
-      { s: '340 × 1225', x: 610, y: 300, w: 100, h: 18, ocr: 0 }
+      { s: '155х950мм. - 1шт.', x: 130, y: 700, w: 150, h: 18, ocr: 0 },
+      { s: '340 × 1225', x: 810, y: 300, w: 100, h: 18, ocr: 0 }
     ];
     const candidates = localDimensionCandidates();
     const applied = applyLocalDimensions(0);
     return { candidates: candidates.map(c => [c.width, c.height]), applied, zones: zones.map(z => [z.realWidth, z.realHeight, z.dimensionsAuto || 0]) };
   });
   expect(result.candidates).toEqual([[155, 950], [340, 1225]]);
-  expect(result.applied).toBe(1);
-  expect(result.zones).toEqual([[155, 950, 1], [999, 999, 0]]);
+  expect(result.applied).toBe(2);
+  expect(result.zones).toEqual([[155, 950, 1], [340, 1225, 1], [999, 999, 0]]);
 });
 
 test('назначает разные артикулы найденным областям и сохраняет их в зонах', async ({ page }) => {
