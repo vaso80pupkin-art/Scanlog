@@ -999,7 +999,8 @@
             qty: Math.max(1, Math.round(toNum(z.qty, 1))),
             isPoly: isPoly,
             pg: Math.max(0, Math.round(toNum(z.pg, 0))),
-            auto: z.auto ? 1 : 0
+            auto: z.auto ? 1 : 0,
+            materialOnly: z.materialOnly ? 1 : 0
         };
         if (isPoly) zone.points = pts;
         // Артикулы (новое): сохраняем, если валидные
@@ -2616,6 +2617,7 @@
         const fontSize = Math.max(16, canvasWidth / 55);
         zones.forEach((z, idx) => {
             if (!isZoneOnCurrentPage(z)) return;
+            if (z.materialOnly) return;
             ctx.beginPath();
             if (z.isPoly && z.points) {
                 ctx.moveTo(z.points[0].x, z.points[0].y);
@@ -2734,6 +2736,7 @@
                         <span style="font-weight:bold; color:var(--text-muted); font-size:10px;">№${i + 1}</span>
                         ${pages.length > 1 ? `<span class="page-badge" title="Страница ${zonePageIndex(z) + 1}">стр. ${zonePageIndex(z) + 1}</span>` : ''}
                         ${z.auto ? '<i class="fas fa-wand-magic-sparkles" style="font-size:10px; color:var(--text-muted);" title="Распознано автоматически: при повторном распознавании обновится, правки сохранятся"></i>' : ''}
+                        ${z.materialOnly ? '<i class="fas fa-triangle-exclamation" style="font-size:10px; color:var(--warning, #f59e0b);" title="Размеры скопированы из найденного контура — проверьте их вручную"></i>' : ''}
                     </div>
                     <div style="margin-bottom:4px;">${zoneArticle(z)}</div>
                     <div class="zone-dimensions">
@@ -3489,7 +3492,9 @@
             // Ручные зоны (нарисованные инструментами) не трогаем.
             const pageZones = zones.filter(z => zonePageIndex(z) === detectionPageIndex);
             const manualZones = pageZones.filter(z => !z.auto);
-            const prevAuto = pageZones.filter(z => z.auto);
+            const materialOnlyIds = new Set(pageZones.filter(z => z.materialOnly).map(z => z.id));
+            if (materialOnlyIds.size) zones = zones.filter(z => !materialOnlyIds.has(z.id));
+            const prevAuto = pageZones.filter(z => z.auto && !z.materialOnly);
             if (!rects.length) {
                 if (!silent && prevAuto.length && confirm('Контуры панелей не найдены. Удалить прежние распознанные зоны этой страницы?\nРучные зоны останутся.')) {
                     pushHistory();
@@ -3587,6 +3592,29 @@
                 });
             });
             zones = zones.concat(added);
+            // Штамп может содержать больше артикулов, чем удалось выделить
+            // геометрических контуров. Создаём недостающие поля отдельно,
+            // копируя размеры первого найденного контура и помечая их для проверки.
+            const template = added[0] || matched[0];
+            const materialOnlyAdded = [];
+            if (template && materials.length > candidates.length) {
+                for (let i = candidates.length; i < materials.length; i++) {
+                    const material = materialForCandidate(i);
+                    const copy = {
+                        id: 'z' + Date.now() + '_m' + i + Math.floor(Math.random() * 1000),
+                        type: material.type,
+                        x: template.x + (i - candidates.length + 1) * 20,
+                        y: template.y + (i - candidates.length + 1) * 20,
+                        w: template.w, h: template.h,
+                        realWidth: template.realWidth, realHeight: template.realHeight,
+                        isPoly: false, qty: 1, pg: detectionPageIndex, auto: 1, materialOnly: 1,
+                        panelArt: material.type === 'panel' ? material.art : null,
+                        louverArt: material.type === 'louver' ? material.art : null
+                    };
+                    materialOnlyAdded.push(copy);
+                }
+                zones = zones.concat(materialOnlyAdded);
+            }
             if (st.art) {
                 const sel = document.getElementById('panelType');
                 sel.value = st.art;
@@ -3600,6 +3628,7 @@
             if (st.materials.length > 1) {
                 info.push('Артикулы страницы: ' + st.materials.map(item => `${item.type === 'louver' ? 'лувер' : 'панель'} ${item.art}`).join(', '));
             }
+            if (materialOnlyAdded.length) info.push(`Дополнительные поля созданы: ${materialOnlyAdded.length}. Проверьте размеры, отмеченные предупреждением.`);
             if (st.profile) info.push('Профиль: ' + st.profile);
             if (st.ral) info.push(st.ral);
             if (st.title) info.push('Стена: ' + st.title);
@@ -3626,7 +3655,7 @@
                     (st.notes.length ? 'Примечания: ' + st.notes.join('; ') + '\n' : '') +
                     'Проверьте обводку и числа в списке.');
             }
-            return { page: detectionPageIndex, recognized: candidates.length, added: added.length, updated: matched.length };
+            return { page: detectionPageIndex, recognized: candidates.length, added: added.length + materialOnlyAdded.length, updated: matched.length };
         } catch (err) {
             console.error("Ошибка распознавания:", err);
             if (!silent) alert("Произошла ошибка при анализе чертежа.");

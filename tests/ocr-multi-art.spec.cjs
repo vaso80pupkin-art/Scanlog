@@ -25,11 +25,7 @@ test('разбирает несколько панелей и луверов и�
 test('назначает разные артикулы найденным областям и сохраняет их в зонах', async ({ page }) => {
   await page.goto('/');
   const result = await page.evaluate(async () => {
-    await new Promise((resolve, reject) => {
-      img.onload = resolve;
-      img.onerror = reject;
-      img.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
-    });
+    img.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=#one-contour-' + Math.random();
     Object.defineProperty(img, 'width', { value: 1000, configurable: true });
     Object.defineProperty(img, 'height', { value: 1000, configurable: true });
     pages = [{ label: 1, dataUrl: img.src, w: 1000, h: 1000, texts: [] }];
@@ -40,19 +36,24 @@ test('назначает разные артикулы найденным обл
       { s: 'Лувер: K01-17N', x: 40, y: 748, w: 180, h: 16, ocr: 0 },
       { s: 'Панель: H006-H', x: 40, y: 776, w: 180, h: 16, ocr: 0 }
     ];
-    detectPanelRects = () => [
-      { x: 20, y: 20, w: 200, h: 100 },
-      { x: 260, y: 20, w: 200, h: 100 },
-      { x: 500, y: 20, w: 200, h: 100 }
-    ];
+    detectPanelRects = () => [{ x: 20, y: 20, w: 200, h: 100 }];
+    const stampMaterials = readStamp().materials;
     await autoDetectPanels({ internal: true, silent: true });
-    return zones.map(z => ({ type: z.type, panelArt: z.panelArt, louverArt: z.louverArt }));
+    const firstZones = zones.map(z => ({ type: z.type, panelArt: z.panelArt, louverArt: z.louverArt, materialOnly: z.materialOnly || 0, realWidth: z.realWidth, realHeight: z.realHeight }));
+    await autoDetectPanels({ internal: true, silent: true });
+    const secondZones = zones.map(z => ({ type: z.type, panelArt: z.panelArt, louverArt: z.louverArt, materialOnly: z.materialOnly || 0, realWidth: z.realWidth, realHeight: z.realHeight }));
+    return { stampMaterials, firstZones, secondZones };
   });
-  expect(result).toEqual([
-    { type: 'panel', panelArt: 'K01-127X', louverArt: null },
-    { type: 'louver', panelArt: null, louverArt: 'K01-17N' },
-    { type: 'panel', panelArt: 'H006-H', louverArt: null }
+  expect(result.stampMaterials).toHaveLength(3);
+  expect(result.firstZones).toHaveLength(3);
+  expect(result.firstZones.filter(z => z.materialOnly)).toHaveLength(2);
+  expect(result.firstZones.map(z => [z.type, z.panelArt, z.louverArt])).toEqual([
+    ['panel', 'K01-127X', null],
+    ['louver', null, 'K01-17N'],
+    ['panel', 'H006-H', null]
   ]);
+  expect(result.firstZones.every(z => z.realWidth > 0 && z.realHeight > 0)).toBeTruthy();
+  expect(result.secondZones).toEqual(result.firstZones);
 });
 
 test('при перелистывании список зон показывает только текущую страницу', async ({ page }) => {
