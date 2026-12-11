@@ -1021,8 +1021,11 @@
             learningData = nextData;
             learningFileLoaded = true;
             const settingsImported = applyLearningSettings(learningData.settings);
-            setLearningFileStatus(`Файл загружен · примеров: ${learningData.examples.length}${settingsImported ? ' · настройки восстановлены' : ''}`);
-            alert(`Файл обучения загружен. Примеров: ${learningData.examples.length}.` + (settingsImported ? '\nМасштаб и положение панели восстановлены.' : ''));
+            const settingsMessage = settingsImported
+                ? 'Масштаб и положение панели восстановлены.'
+                : 'Файл старого формата: текущие масштаб и положение панели сохранены.';
+            setLearningFileStatus(`Файл загружен · примеров: ${learningData.examples.length} · ${settingsImported ? 'настройки восстановлены' : 'текущие настройки сохранены'}`);
+            alert(`Файл обучения загружен. Примеров: ${learningData.examples.length}.\n${settingsMessage}`);
         } catch (err) {
             console.error('loadLearningFile:', err);
             const message = err && err.message ? err.message : 'Не удалось прочитать файл.';
