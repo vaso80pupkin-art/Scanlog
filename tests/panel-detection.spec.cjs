@@ -129,11 +129,8 @@ test('показывает цвет и метрики фактуры внутр�
     source.width = 100; source.height = 100;
     const sourceContext = source.getContext('2d');
     sourceContext.fillStyle = '#ffffff'; sourceContext.fillRect(0, 0, 100, 100);
-    await new Promise(resolve => {
-      img.onload = resolve;
-      img.onerror = resolve;
-      img.src = source.toDataURL();
-    });
+    img = source;
+    img.src = 'synthetic-canvas-source';
     canvas.width = 100; canvas.height = 100;
     pages = [{ geometryRects: [{
       x: 10, y: 10, w: 80, h: 80, verticalStripeScore: 0.75,
