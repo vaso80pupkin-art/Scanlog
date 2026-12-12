@@ -27,12 +27,18 @@ test('отбрасывает пустую белую область рядом �
       onlyWhite.data[i] = color; onlyWhite.data[i + 1] = color; onlyWhite.data[i + 2] = color; onlyWhite.data[i + 3] = 255;
     }
     return {
-      withColoredPanel: detectPanelRects(image, width, height).map(rect => ({ x: rect.x, w: rect.w, h: rect.h })),
+      withColoredPanel: detectPanelRects(image, width, height).map(rect => ({
+        x: rect.x, w: rect.w, h: rect.h, interiorStats: rect.interiorStats, surfaceEvidence: rect.surfaceEvidence
+      })),
       whiteOnlyCount: detectPanelRects(onlyWhite, width, height).length
     };
   });
   expect(result.withColoredPanel).toHaveLength(1);
   expect(result.withColoredPanel[0].x).toBeLessThan(200);
+  expect(result.withColoredPanel[0].surfaceEvidence).toBe(true);
+  expect(result.withColoredPanel[0].interiorStats.meanColor.r).toBeGreaterThan(170);
+  expect(result.withColoredPanel[0].interiorStats.meanColor.r).toBeLessThan(210);
+  expect(result.withColoredPanel[0].interiorStats.luminanceStdDev).toBeLessThan(1);
   expect(result.whiteOnlyCount).toBe(0);
 });
 
@@ -114,4 +120,44 @@ test('не переименовывает обычную панель в лув�
   expect(result.stripedOnLouverPage).toEqual({ type: 'louver', art: 'K01-17N', raw: 'K01-17N' });
   expect(result.ordinaryStripedPanel).toEqual({ type: 'panel', art: 'K01-127X', raw: 'K01-127X' });
   expect(result.stripeWithoutLouverText).toEqual({ type: 'panel', art: 'K01-127X', raw: 'K01-127X' });
+});
+
+test('показывает цвет и метрики фактуры внутри найденной области по переключателю', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const source = document.createElement('canvas');
+    source.width = 100; source.height = 100;
+    const sourceContext = source.getContext('2d');
+    sourceContext.fillStyle = '#ffffff'; sourceContext.fillRect(0, 0, 100, 100);
+    await new Promise(resolve => {
+      img.onload = resolve;
+      img.onerror = resolve;
+      img.src = source.toDataURL();
+    });
+    canvas.width = 100; canvas.height = 100;
+    pages = [{ geometryRects: [{
+      x: 10, y: 10, w: 80, h: 80, verticalStripeScore: 0.75,
+      interiorStats: { meanColor: { r: 180, g: 60, b: 40 }, luminanceStdDev: 24.2, nonWhiteRatio: 0.8, nearWhiteRatio: 0.1 }
+    }] }];
+    currentPageIndex = 0;
+    zones = [];
+    fillVisualizationVisible = false;
+    redrawCanvas();
+    const before = Array.from(ctx.getImageData(50, 50, 1, 1).data);
+    toggleFillVisualization();
+    const after = Array.from(ctx.getImageData(50, 50, 1, 1).data);
+    setTool('move');
+    return {
+      before, after,
+      pressed: document.getElementById('btnFillAnalysis').getAttribute('aria-pressed'),
+      legendHidden: document.getElementById('fillAnalysisLegend').hidden,
+      legend: document.getElementById('fillAnalysisStatus').textContent
+    };
+  });
+  expect(result.before.slice(0, 3)).toEqual([255, 255, 255]);
+  expect(result.after[0]).toBeLessThan(255);
+  expect(result.after[1]).toBeLessThan(255);
+  expect(result.pressed).toBe('true');
+  expect(result.legendHidden).toBe(false);
+  expect(result.legend).toContain('подсвечено областей — 1');
 });
