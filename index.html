@@ -389,6 +389,15 @@
                         <div class="input-group"><label>Высота стены (мм)</label><input type="number" id="wallH" value="2800" min="100"></div>
                         <div class="input-group"><label>Ширина стены (мм)</label><input type="number" id="wallW" value="3000" min="100"></div>
                     </div>
+                    <div class="input-group" style="margin-top:8px;">
+                        <label>Завершающий профиль — страница <span id="finishProfilePageLabel">1</span></label>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:12px;">
+                            <label><input type="checkbox" id="finishProfileLeft"> слева</label>
+                            <label><input type="checkbox" id="finishProfileRight"> справа</label>
+                            <label><input type="checkbox" id="finishProfileTop" checked> сверху</label>
+                            <label><input type="checkbox" id="finishProfileBottom" checked> снизу</label>
+                        </div>
+                    </div>
                     <div class="input-row">
                         <div class="input-group"><label>№ накладной</label><input type="text" id="invoiceNum" value="4967"></div>
                         <div class="input-group"><label>Дата</label><input type="date" id="invoiceDate"></div>
@@ -1616,13 +1625,14 @@
                 h: toNum(stored.h),
                 wallW: toNum(stored.wallW) || (toNum(s && s.wallW) || 3000),
                 wallH: toNum(stored.wallH) || (toNum(s && s.wallH) || 2800),
+                finishProfile: normalizeFinishProfile(stored.finishProfile),
                 texts: sanitizeTexts(stored.texts)
             });
         }
         if (!pages.length) {
             const legacyUrl = await loadImageFromDB('image_' + id);
             if (!isCurrentOpen()) return;
-            if (legacyUrl) pages.push({ label: 1, dataUrl: legacyUrl, w: 0, h: 0, wallW: toNum(s && s.wallW) || 3000, wallH: toNum(s && s.wallH) || 2800, texts: sanitizeTexts(s && s.pdfTexts) });
+            if (legacyUrl) pages.push({ label: 1, dataUrl: legacyUrl, w: 0, h: 0, wallW: toNum(s && s.wallW) || 3000, wallH: toNum(s && s.wallH) || 2800, finishProfile: defaultFinishProfile(), texts: sanitizeTexts(s && s.pdfTexts) });
         }
         for (const p of pages) {
             if (p.dataUrl) p.thumb = await makePageThumb(p.dataUrl);
@@ -1631,6 +1641,7 @@
         if (pages.length) {
             currentPageIndex = Math.min(Math.max(0, parseInt(s && s.currentPage) || 0), pages.length - 1);
             syncWallInputsForPage(currentPageIndex);
+            syncFinishProfileInputsForPage(currentPageIndex);
             await showPage(currentPageIndex);
             if (!isCurrentOpen()) return;
         } else {
@@ -1713,7 +1724,7 @@
             lastWallH: lastWallH,
             pdfTexts: pdfTexts,
             pdfSource: pages.some(p => Number.isInteger(p.pdfPageNumber)),
-            pages: pages.map(p => ({ label: p.label, thumb: p.thumb || '', w: p.w, h: p.h, wallW: toNum(p.wallW) || 3000, wallH: toNum(p.wallH) || 2800, texts: p.texts, pdfPageNumber: Number.isInteger(p.pdfPageNumber) ? p.pdfPageNumber : null })),
+            pages: pages.map(p => ({ label: p.label, thumb: p.thumb || '', w: p.w, h: p.h, wallW: toNum(p.wallW) || 3000, wallH: toNum(p.wallH) || 2800, finishProfile: normalizeFinishProfile(p.finishProfile), texts: p.texts, pdfPageNumber: Number.isInteger(p.pdfPageNumber) ? p.pdfPageNumber : null })),
             currentPage: currentPageIndex
         };
     }
@@ -1978,6 +1989,13 @@
             }
             calculate();
             scheduleSave();
+        });
+        ['finishProfileLeft', 'finishProfileRight', 'finishProfileTop', 'finishProfileBottom'].forEach(id => {
+            document.getElementById(id).addEventListener('change', () => {
+                saveCurrentPageFinishProfile();
+                calculate();
+                scheduleSave();
+            });
         });
         try { await initDB(); } catch (e) { console.warn('initDB:', e); }
         populateSelects();
@@ -2277,6 +2295,47 @@
     /* ============ СТРАНИЦЫ (ПОСТРАНИЧНЫЙ ПРОСМОТР) ============ */
     function pageKey(projectId, i) { return 'page_' + projectId + '_' + i; }
     function zonePageIndex(z) { const p = parseInt(z && z.pg); return Number.isFinite(p) && p >= 0 ? p : 0; }
+    function defaultFinishProfile() { return { left: false, right: false, top: true, bottom: true }; }
+    function normalizeFinishProfile(value) {
+        const defaults = defaultFinishProfile();
+        return {
+            left: value && value.left !== undefined ? !!value.left : defaults.left,
+            right: value && value.right !== undefined ? !!value.right : defaults.right,
+            top: value && value.top !== undefined ? !!value.top : defaults.top,
+            bottom: value && value.bottom !== undefined ? !!value.bottom : defaults.bottom
+        };
+    }
+    function readFinishProfileInputs() {
+        return {
+            left: !!document.getElementById('finishProfileLeft')?.checked,
+            right: !!document.getElementById('finishProfileRight')?.checked,
+            top: !!document.getElementById('finishProfileTop')?.checked,
+            bottom: !!document.getElementById('finishProfileBottom')?.checked
+        };
+    }
+    function getPageFinishProfile(pageIndex = currentPageIndex) {
+        const page = pages[pageIndex];
+        return normalizeFinishProfile(page && page.finishProfile);
+    }
+    function saveCurrentPageFinishProfile() {
+        const page = pages[currentPageIndex];
+        if (page) page.finishProfile = readFinishProfileInputs();
+    }
+    function syncFinishProfileInputsForPage(pageIndex = currentPageIndex) {
+        const profile = getPageFinishProfile(pageIndex);
+        const fields = {
+            finishProfileLeft: profile.left,
+            finishProfileRight: profile.right,
+            finishProfileTop: profile.top,
+            finishProfileBottom: profile.bottom
+        };
+        Object.entries(fields).forEach(([id, checked]) => {
+            const input = document.getElementById(id);
+            if (input) input.checked = checked;
+        });
+        const label = document.getElementById('finishProfilePageLabel');
+        if (label) label.textContent = String(pageIndex + 1);
+    }
     function getPageWallDimensions(pageIndex = currentPageIndex) {
         const fallbackWidth = parseFloat(document.getElementById('wallW')?.value) || 3000;
         const fallbackHeight = parseFloat(document.getElementById('wallH')?.value) || 2800;
@@ -2402,9 +2461,13 @@
     async function showPage(index, forceDuringRecognition = false) {
         if (!pages.length) { resetCanvasView(); updatePagerUI(); return; }
         if (recognitionInProgress && index !== currentPageIndex && !forceDuringRecognition) return;
-        if (index !== currentPageIndex) saveCurrentPageWallDimensions();
+        if (index !== currentPageIndex) {
+            saveCurrentPageWallDimensions();
+            saveCurrentPageFinishProfile();
+        }
         currentPageIndex = Math.max(0, Math.min(pages.length - 1, index));
         syncWallInputsForPage(currentPageIndex);
+        syncFinishProfileInputsForPage(currentPageIndex);
         const renderRequestId = ++pageRenderRequestId;
         resetPageInteraction();
         const p = pages[currentPageIndex];
@@ -2473,6 +2536,7 @@
             w: toNum(p.w), h: toNum(p.h),
             wallW: toNum(p.wallW) || defaultWallW,
             wallH: toNum(p.wallH) || defaultWallH,
+            finishProfile: normalizeFinishProfile(p.finishProfile),
             texts: Array.isArray(p.texts) ? p.texts : []
         }));
         currentPageIndex = 0;
@@ -3771,6 +3835,29 @@
         }
     }
 
+    function finishProfileLengthMm() {
+        const byPage = new Map();
+        zones.forEach(zone => {
+            const width = parseFloat(zone.realWidth) || 0;
+            const height = parseFloat(zone.realHeight) || 0;
+            const qty = Math.max(1, parseFloat(zone.qty) || 1);
+            if (width <= 0 || height <= 0) return;
+            const pageIndex = zonePageIndex(zone);
+            if (!byPage.has(pageIndex)) byPage.set(pageIndex, { width: 0, height: 0 });
+            const total = byPage.get(pageIndex);
+            total.width += width * qty;
+            total.height += height * qty;
+        });
+        let length = 0;
+        byPage.forEach((total, pageIndex) => {
+            const profile = getPageFinishProfile(pageIndex);
+            if (profile.left) length += total.height;
+            if (profile.right) length += total.height;
+            if (profile.top) length += total.width;
+            if (profile.bottom) length += total.width;
+        });
+        return length;
+    }
     function calculate() {
         const c = computeCounts();
         const totalAreaSqM = c.areaSqM;
@@ -3779,7 +3866,7 @@
         // Поэтому стеновые профили и плинтусы, зависящие от wallW/wallH,
         // не добавляются автоматически. В расчёт попадают только зоны.
         const connectPieces = 0;
-        const finishPieces = 0;
+        const finishPieces = Math.ceil(finishProfileLengthMm() / 3000);
         const lightConnectPieces = 0;
         const lightSkirtingPieces = 0;
         const gluePieces = Math.ceil(totalAreaSqM / 1.5);

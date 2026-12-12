@@ -53,8 +53,8 @@ test.describe('Регрессии состояния проекта', () => {
     await openApp(page);
     const result = await page.evaluate(() => {
       pages = [
-        { label: 1, wallW: 3000, wallH: 2800 },
-        { label: 2, wallW: 5000, wallH: 4000 }
+        { label: 1, wallW: 3000, wallH: 2800, finishProfile: { left: false, right: false, top: false, bottom: false } },
+        { label: 2, wallW: 5000, wallH: 4000, finishProfile: { left: false, right: false, top: false, bottom: false } }
       ];
       zones = [
         { type: 'panel', panelArt: 'K01-127X', realWidth: 1000, realHeight: 2000, qty: 2, pg: 0 },
@@ -75,6 +75,24 @@ test.describe('Регрессии состояния проекта', () => {
     expect(result.first).toEqual({ width: '3000', height: '2800', dims: { width: 3000, height: 2800 } });
     expect(result.second).toEqual({ width: '5000', height: '4000', dims: { width: 5000, height: 4000 } });
     expect(result.rows.some(row => /профиль|плинтус/i.test(row.name))).toBe(false);
+  });
+
+  test('считает завершающий профиль по сторонам панелей и флажкам страницы', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      pages = [
+        { label: 1, finishProfile: { left: true, right: false, top: true, bottom: false } },
+        { label: 2, finishProfile: { left: false, right: true, top: false, bottom: true } }
+      ];
+      zones = [
+        { type: 'panel', panelArt: 'K01-127X', realWidth: 1300, realHeight: 2900, qty: 1, pg: 0 },
+        { type: 'panel', panelArt: 'K01-127X', realWidth: 600, realHeight: 800, qty: 1, pg: 1 }
+      ];
+      calculate();
+      const row = Array.from(document.querySelectorAll('#invoiceBody tr')).find(item => item.cells[1]?.textContent.trim() === 'Профиль завершающий');
+      return row ? row.cells[2].textContent.trim() : null;
+    });
+    expect(result).toBe('2');
   });
 
   test('добавляет Автоконтур первым инструментом и единую кнопку Контура', async ({ page }) => {
