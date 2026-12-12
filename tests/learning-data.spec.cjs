@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs/promises');
+const path = require('node:path');
 
 async function openApp(page) {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
@@ -100,7 +101,7 @@ test.describe('Сбор размеченных примеров Scanlog', () => 
   });
 
   test('корневой шаблон JSON создан под формат версии 2 и не содержит выдуманных примеров', async () => {
-    const data = JSON.parse(await fs.readFile('/tmp/Scanlog/scanlog-learning.json', 'utf8'));
+    const data = JSON.parse(await fs.readFile(path.join(__dirname, '..', 'scanlog-learning.json'), 'utf8'));
     expect(data).toMatchObject({ format: 'scanlog-learning', version: 2, examples: [] });
   });
 });
