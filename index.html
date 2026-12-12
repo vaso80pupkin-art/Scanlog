@@ -456,7 +456,7 @@
                     <button class="btn-action" id="btnBatchDetect" onclick="batchAutoDetectPanels()" title="Распознать все загруженные страницы"><i class="fas fa-layer-group" style="color:var(--accent)"></i> <span>Распознать все</span></button>
                     <button class="btn-action learning-action" onclick="document.getElementById('learningFileInput').click()" title="Загрузить scanlog-learning.json" aria-label="Загрузить файл обучения"><i class="fas fa-folder-open"></i> <span>Загрузить обучение</span></button>
                     <button class="btn-action learning-action" id="btnDownloadLearning" onclick="downloadLearningFile()" title="Скачать scanlog-learning.json" aria-label="Скачать файл обучения"><i class="fas fa-download"></i> <span>Скачать обучение</span></button>
-                    <span class="learning-status" id="learningFileStatus" aria-live="polite">Обучение: файл не загружен</span>
+                    <span class="learning-status" id="learningFileStatus" aria-live="polite">Сбор примеров · файл не загружен · примеры пока не влияют на распознавание</span>
                     <input type="file" id="learningFileInput" accept=".json,application/json" style="display:none" onchange="loadLearningFile(event)">
                     <button class="btn-action" onclick="exportJSON()" title="Экспорт проекта (JSON)"><i class="fas fa-download" style="color:var(--success)"></i> <span>JSON</span></button>
                     <button class="btn-action btn-primary" id="btnLoadFile" onclick="document.getElementById('fileInput').click()">
@@ -888,7 +888,7 @@
     let recognitionInProgress = false;
     const LEARNING_FILE_NAME = 'scanlog-learning.json';
     const LEARNING_FILE_FORMAT = 'scanlog-learning';
-    const LEARNING_FILE_VERSION = 1;
+    const LEARNING_FILE_VERSION = 2;
     const LEARNING_FILE_MAX_BYTES = 10 * 1024 * 1024;
     let learningData = { format: LEARNING_FILE_FORMAT, version: LEARNING_FILE_VERSION, updatedAt: null, examples: [] };
     let learningFileLoaded = false;
@@ -1132,6 +1132,76 @@
         status.textContent = message;
         status.style.color = isError ? 'var(--danger)' : 'var(--text-muted)';
     }
+    function mergeLearningExamples(existing, additions) {
+        const byId = new Map();
+        (Array.isArray(existing) ? existing : []).forEach((item, index) => {
+            const id = item && typeof item.id === 'string' && item.id ? item.id : `legacy-${index}`;
+            byId.set(id, { ...item, id });
+        });
+        (Array.isArray(additions) ? additions : []).forEach(item => {
+            if (item && item.id) byId.set(item.id, item);
+        });
+        return Array.from(byId.values());
+    }
+    function loadTrainingImage(pageIndex) {
+        const sourceUrl = pages[pageIndex] && pages[pageIndex].dataUrl
+            ? pages[pageIndex].dataUrl
+            : (pageIndex === currentPageIndex && img && img.src ? img.src : '');
+        if (!sourceUrl) return Promise.reject(new Error('Для этой страницы нет сохранённого изображения.'));
+        return new Promise((resolve, reject) => {
+            const source = new Image();
+            source.onload = () => source.naturalWidth > 0 ? resolve(source) : reject(new Error('Не удалось прочитать изображение страницы.'));
+            source.onerror = () => reject(new Error('Не удалось загрузить изображение страницы.'));
+            source.src = sourceUrl;
+            if (source.complete && source.naturalWidth > 0) resolve(source);
+        });
+    }
+    async function makeLearningExample(zone, label) {
+        const pageIndex = zonePageIndex(zone);
+        const source = await loadTrainingImage(pageIndex);
+        const points = Array.isArray(zone.points)
+            ? zone.points.filter(point => point && Number.isFinite(point.x) && Number.isFinite(point.y))
+            : [];
+        const rawX = toNum(zone.x), rawY = toNum(zone.y);
+        const rawW = toNum(zone.w), rawH = toNum(zone.h);
+        if (!(rawW > 0) || !(rawH > 0)) throw new Error('У зоны нет корректной геометрии.');
+        const padding = Math.max(8, Math.min(40, Math.round(Math.max(rawW, rawH) * 0.08)));
+        const cropX = Math.max(0, Math.floor(rawX - padding));
+        const cropY = Math.max(0, Math.floor(rawY - padding));
+        const cropRight = Math.min(source.naturalWidth, Math.ceil(rawX + rawW + padding));
+        const cropBottom = Math.min(source.naturalHeight, Math.ceil(rawY + rawH + padding));
+        const cropW = cropRight - cropX, cropH = cropBottom - cropY;
+        if (!(cropW > 0) || !(cropH > 0)) throw new Error('Зона находится за пределами изображения страницы.');
+        const scale = Math.min(1, 512 / Math.max(cropW, cropH));
+        const outW = Math.max(1, Math.round(cropW * scale));
+        const outH = Math.max(1, Math.round(cropH * scale));
+        const sampleCanvas = document.createElement('canvas');
+        sampleCanvas.width = outW; sampleCanvas.height = outH;
+        const sampleContext = sampleCanvas.getContext('2d');
+        sampleContext.drawImage(source, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
+        const geometry = {
+            shape: points.length >= 3 ? 'polygon' : 'rect',
+            x: Math.round((rawX - cropX) * scale), y: Math.round((rawY - cropY) * scale),
+            w: Math.round(rawW * scale), h: Math.round(rawH * scale),
+            points: points.map(point => ({ x: Math.round((point.x - cropX) * scale), y: Math.round((point.y - cropY) * scale) })),
+            coordinateSpace: 'sample-image-pixels'
+        };
+        const isLouver = zone.type === 'louver';
+        return {
+            id: `${label}:${zone.id || `${Date.now()}-${Math.random()}`}`,
+            label,
+            imageDataUrl: sampleCanvas.toDataURL('image/jpeg', 0.92),
+            geometry,
+            page: pageIndex + 1,
+            pdfPageNumber: pages[pageIndex] && Number.isInteger(pages[pageIndex].pdfPageNumber) ? pages[pageIndex].pdfPageNumber : null,
+            type: isLouver ? 'louver' : 'panel',
+            article: isLouver ? (zone.louverArt || null) : (zone.panelArt || null),
+            realWidth: toNum(zone.realWidth) || null,
+            realHeight: toNum(zone.realHeight) || null,
+            annotationSource: label === 'not-panel' ? 'user-rejected-candidate' : 'user-drawn-zone',
+            createdAt: new Date().toISOString()
+        };
+    }
     function getLearningSettings() {
         const settings = { zoom: currentZoom, toolPanelScale, toolPanelPosition: null };
         try {
@@ -1177,15 +1247,24 @@
     function validateLearningData(data) {
         if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('В файле должен быть JSON-объект.');
         if (data.format !== LEARNING_FILE_FORMAT) throw new Error('Это не файл обучения Scanlog.');
-        if (data.version !== LEARNING_FILE_VERSION) throw new Error('Версия файла обучения не поддерживается.');
+        if (![1, LEARNING_FILE_VERSION].includes(data.version)) throw new Error('Версия файла обучения не поддерживается.');
         if (!Array.isArray(data.examples)) throw new Error('В файле нет списка examples.');
         if (data.examples.length > 10000) throw new Error('В файле слишком много примеров.');
         if (data.examples.some(item => !item || typeof item !== 'object' || Array.isArray(item))) throw new Error('Каждый пример должен быть JSON-объектом.');
+        const examples = data.examples.map((item, index) => {
+            if (data.version === 1) return { ...item, id: item.id || `legacy-v1-${index}`, label: 'legacy-unlabeled', imageDataUrl: null };
+            const allowedLabels = ['panel', 'louver', 'not-panel', 'legacy-unlabeled'];
+            if (!allowedLabels.includes(item.label)) throw new Error(`У примера №${index + 1} неизвестная метка.`);
+            if (item.label !== 'legacy-unlabeled' && (typeof item.imageDataUrl !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(item.imageDataUrl))) {
+                throw new Error(`У примера №${index + 1} отсутствует изображение-фрагмент.`);
+            }
+            return { ...item, id: item.id || `example-${index}` };
+        });
         return {
             format: LEARNING_FILE_FORMAT,
             version: LEARNING_FILE_VERSION,
             updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
-            examples: data.examples,
+            examples,
             settings: sanitizeLearningSettings(data.settings)
         };
     }
@@ -1203,9 +1282,10 @@
             const settingsImported = applyLearningSettings(learningData.settings);
             const settingsMessage = settingsImported
                 ? 'Масштаб и положение панели восстановлены.'
-                : 'Файл старого формата: текущие масштаб и положение панели сохранены.';
-            setLearningFileStatus(`Файл загружен · примеров: ${learningData.examples.length} · ${settingsImported ? 'настройки восстановлены' : 'текущие настройки сохранены'}`);
-            alert(`Файл обучения загружен. Примеров: ${learningData.examples.length}.\n${settingsMessage}`);
+                : 'Настроек масштаба и панели в файле нет; текущие настройки сохранены.';
+            const legacyCount = learningData.examples.filter(example => example.label === 'legacy-unlabeled').length;
+            setLearningFileStatus(`Примеры загружены: ${learningData.examples.length} · старых без изображений: ${legacyCount} · пока не влияют на распознавание`);
+            alert(`Файл с примерами загружен: ${learningData.examples.length}.\nСтарые примеры без изображения: ${legacyCount}.\nВажно: собранные примеры пока не меняют результат распознавания.\n${settingsMessage}`);
         } catch (err) {
             console.error('loadLearningFile:', err);
             const message = err && err.message ? err.message : 'Не удалось прочитать файл.';
@@ -1215,35 +1295,36 @@
             input.value = '';
         }
     }
-    function downloadLearningFile() {
+    async function downloadLearningFile() {
         try {
-            // Файл обучения должен содержать реальные примеры распознавания,
-            // а не пустой шаблон. Сохраняем только авто-области с геометрией
-            // и страницей; ручные зоны и данные заказа в обучение не попадают.
-            const recognizedExamples = zones
-                .filter(z => z && z.auto && z.w > 0 && z.h > 0)
-                .map(z => ({
-                    page: zonePageIndex(z) + 1,
-                    x: Math.round(z.x), y: Math.round(z.y),
-                    w: Math.round(z.w), h: Math.round(z.h),
-                    realWidth: toNum(z.realWidth),
-                    realHeight: toNum(z.realHeight),
-                    type: z.type || 'panel'
-                }));
-            learningData = {
+            const additions = [];
+            const manualZones = zones.filter(z => z && !z.auto && !z.materialOnly && z.w > 0 && z.h > 0 && ['panel', 'louver', 'custom'].includes(z.type));
+            let skipped = 0;
+            for (const zone of manualZones) {
+                try { additions.push(await makeLearningExample(zone, zone.type === 'louver' ? 'louver' : 'panel')); }
+                catch (err) { skipped++; console.warn('Не удалось собрать ручной пример обучения:', zone.id, err); }
+            }
+            const nextData = {
                 format: LEARNING_FILE_FORMAT,
                 version: LEARNING_FILE_VERSION,
                 updatedAt: new Date().toISOString(),
-                examples: recognizedExamples.length ? recognizedExamples : learningData.examples,
+                examples: mergeLearningExamples(learningData.examples, additions),
                 settings: getLearningSettings()
             };
-            downloadTextFile(JSON.stringify(learningData, null, 2) + '\n', LEARNING_FILE_NAME, 'application/json;charset=utf-8');
+            const serialized = JSON.stringify(nextData, null, 2) + '\n';
+            if (new Blob([serialized]).size > LEARNING_FILE_MAX_BYTES) throw new Error('Файл с фрагментами превысит лимит 10 МБ. Скачайте примеры меньшими партиями.');
+            learningData = nextData;
+            downloadTextFile(serialized, LEARNING_FILE_NAME, 'application/json;charset=utf-8');
             learningFileLoaded = true;
-            setLearningFileStatus(`Файл скачан · примеров: ${learningData.examples.length}`);
+            const panelCount = learningData.examples.filter(example => example.label === 'panel').length;
+            const louverCount = learningData.examples.filter(example => example.label === 'louver').length;
+            const negativeCount = learningData.examples.filter(example => example.label === 'not-panel').length;
+            setLearningFileStatus(`JSON сохранён · панели: ${panelCount}, лувера: ${louverCount}, «не панель»: ${negativeCount} · примеры пока не влияют на распознавание${skipped ? ` · пропущено: ${skipped}` : ''}`);
         } catch (err) {
             console.error('downloadLearningFile:', err);
-            setLearningFileStatus('Ошибка скачивания файла обучения', true);
-            alert('Не удалось скачать файл обучения.');
+            const message = err && err.message ? err.message : 'Не удалось скачать файл с примерами.';
+            setLearningFileStatus('Ошибка сохранения файла с примерами', true);
+            alert(message);
         }
     }
 
@@ -3229,6 +3310,7 @@
                 </div>
                 <div class="zone-controls">
                     <input type="number" min="1" value="${z.qty || 1}" onchange="changeQty(${i}, this.value)" onclick="event.stopPropagation()" title="Количество">
+                    ${z.auto ? `<button class="btn-icon training-negative" onclick="markZoneNotPanel(${i}); event.stopPropagation();" title="Это не панель: сохранить отрицательный пример и убрать из подсчёта" aria-label="Отметить как не панель"><i class="fas fa-ban"></i></button>` : ''}
                     <button class="btn-icon copy" onclick="copyZone(${i}); event.stopPropagation();" title="Копировать"><i class="fas fa-copy"></i></button>
                     <button class="btn-icon" onclick="deleteZone(${i}); event.stopPropagation();" title="Удалить"><i class="fas fa-times"></i></button>
                 </div>
@@ -3260,6 +3342,25 @@
     function changeDimension(i, field, v) {
         const n = parseFloat(v);
         if (!isNaN(n) && n > 0) { pushHistory(); zones[i][field] = n; zones[i].sizeManual = 1; zones[i].dimensionsAuto = 0; zones[i].dimensionSource = 'manual'; redrawCanvas(); renderList(); calculate(); scheduleSave(); }
+    }
+    async function markZoneNotPanel(i) {
+        const zone = zones[i];
+        if (!zone || !zone.auto) return;
+        try {
+            const sample = await makeLearningExample(zone, 'not-panel');
+            const currentIndex = zones.findIndex(item => item.id === zone.id);
+            if (currentIndex < 0) return;
+            learningData.examples = mergeLearningExamples(learningData.examples, [sample]);
+            learningFileLoaded = true;
+            pushHistory();
+            zones.splice(currentIndex, 1);
+            redrawCanvas(); renderList(); calculate(); scheduleSave();
+            const negativeCount = learningData.examples.filter(example => example.label === 'not-panel').length;
+            setLearningFileStatus(`Отрицательный пример сохранён в памяти: ${negativeCount} · скачайте JSON · распознавание пока не меняется`);
+        } catch (err) {
+            console.error('markZoneNotPanel:', err);
+            alert('Не удалось сохранить отрицательный пример: ' + (err && err.message ? err.message : 'ошибка изображения'));
+        }
     }
     function deleteZone(i) { pushHistory(); zones.splice(i, 1); redrawCanvas(); renderList(); calculate(); scheduleSave(); }
     function copyZone(i) {
