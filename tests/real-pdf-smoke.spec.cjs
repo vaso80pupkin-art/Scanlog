@@ -29,7 +29,7 @@ test('загружает сложную развёртку 948 первого э
   await expect(page.locator('#pgCur')).toHaveText('1');
 });
 
-test('автоматическое распознавание страницы 16 строит многоугольник ступенчатой панели', async ({ page }) => {
+test('автоматическое распознавание страницы 16 создаёт прямоугольник для ручной коррекции ступенчатой панели', async ({ page }) => {
   await loadPdf(page, '948 1й этаж развертка.pdf', 27);
   await page.evaluate(() => {
     window.confirm = () => false;
@@ -49,12 +49,14 @@ test('автоматическое распознавание страницы 1
       w: zone.w,
       h: zone.h
     })),
+    candidatePolygonCount: (pages[currentPageIndex]?.geometryRects || []).filter(rect => rect.isPoly && rect.points?.length >= 6).length,
     otherPageZones: zones.filter(zone => Number(zone.pg) !== currentPageIndex).length
   }));
   expect(result.page).toBe(15);
   expect(result.otherPageZones).toBe(0);
   expect(result.zones.length).toBeGreaterThan(0);
-  expect(result.zones.some(zone => zone.isPoly && zone.points >= 6)).toBe(true);
+  expect(result.zones.every(zone => !zone.isPoly && zone.points === 0)).toBe(true);
+  expect(result.candidatePolygonCount).toBeGreaterThan(0);
 });
 
 test('пакетное распознавание первого этажа не смешивает зоны между 27 страницами', async ({ page }) => {
@@ -77,7 +79,7 @@ test('пакетное распознавание первого этажа не
   expect(result.pageCount).toBe(27);
   expect(result.zoneCount).toBeGreaterThan(0);
   expect(result.invalidPages).toBe(0);
-  expect(result.polygonCount).toBeGreaterThan(0);
+  expect(result.polygonCount).toBe(0);
   expect(result.pagesWithZones.every(index => index >= 0 && index < 27)).toBe(true);
 });
 

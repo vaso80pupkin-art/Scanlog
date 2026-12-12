@@ -4345,8 +4345,8 @@
                     usedCandidates.add(best);
                     const r = candidates[best];
                     z.x = r.x; z.y = r.y; z.w = r.w; z.h = r.h;
-                    z.isPoly = !!r.isPoly;
-                    z.points = r.isPoly && r.points ? r.points.map(p => ({ ...p })) : null;
+                    z.isPoly = false;
+                    z.points = null;
                     applyAutoMaterial(z, materialForCandidate(best));
                     matched.push(z);
                 } else {
@@ -4368,7 +4368,7 @@
                     x: r.x, y: r.y, w: r.w, h: r.h,
                     realWidth: scale ? snapToText(r.w * scale) : Math.round((r.w / img.width) * wallW0),
                     realHeight: scale ? snapToText(r.h * scale) : Math.round((r.h / img.height) * wallH0),
-                    isPoly: !!r.isPoly, points: r.isPoly && r.points ? r.points.map(p => ({ ...p })) : null, qty: 1,
+                    isPoly: false, points: null, qty: 1,
                     pg: detectionPageIndex, auto: 1,
                     dimensionSource: scale ? 'scale' : 'geometry',
                     panelArt: materialForCandidate(i).type === 'panel' ? materialForCandidate(i).art : null,
@@ -4391,7 +4391,7 @@
                         y: template.y + (i - candidates.length + 1) * 20,
                         w: template.w, h: template.h,
                         realWidth: template.realWidth, realHeight: template.realHeight,
-                        isPoly: !!template.isPoly, points: template.isPoly && template.points ? template.points.map(p => ({ x: p.x + (i - candidates.length + 1) * 20, y: p.y + (i - candidates.length + 1) * 20 })) : null, qty: 1, pg: detectionPageIndex, auto: 1, materialOnly: 1,
+                        isPoly: false, points: null, qty: 1, pg: detectionPageIndex, auto: 1, materialOnly: 1,
                         dimensionSource: 'copied',
                         panelArt: material.type === 'panel' ? material.art : null,
                         louverArt: material.type === 'louver' ? material.art : null
