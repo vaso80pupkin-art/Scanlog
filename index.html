@@ -1614,13 +1614,15 @@
                 pdfPageNumber: lazyPage ? stored.pdfPageNumber : null,
                 w: toNum(stored.w),
                 h: toNum(stored.h),
+                wallW: toNum(stored.wallW) || (toNum(s && s.wallW) || 3000),
+                wallH: toNum(stored.wallH) || (toNum(s && s.wallH) || 2800),
                 texts: sanitizeTexts(stored.texts)
             });
         }
         if (!pages.length) {
             const legacyUrl = await loadImageFromDB('image_' + id);
             if (!isCurrentOpen()) return;
-            if (legacyUrl) pages.push({ label: 1, dataUrl: legacyUrl, w: 0, h: 0, texts: sanitizeTexts(s && s.pdfTexts) });
+            if (legacyUrl) pages.push({ label: 1, dataUrl: legacyUrl, w: 0, h: 0, wallW: toNum(s && s.wallW) || 3000, wallH: toNum(s && s.wallH) || 2800, texts: sanitizeTexts(s && s.pdfTexts) });
         }
         for (const p of pages) {
             if (p.dataUrl) p.thumb = await makePageThumb(p.dataUrl);
@@ -1628,6 +1630,7 @@
         }
         if (pages.length) {
             currentPageIndex = Math.min(Math.max(0, parseInt(s && s.currentPage) || 0), pages.length - 1);
+            syncWallInputsForPage(currentPageIndex);
             await showPage(currentPageIndex);
             if (!isCurrentOpen()) return;
         } else {
@@ -1710,7 +1713,7 @@
             lastWallH: lastWallH,
             pdfTexts: pdfTexts,
             pdfSource: pages.some(p => Number.isInteger(p.pdfPageNumber)),
-            pages: pages.map(p => ({ label: p.label, thumb: p.thumb || '', w: p.w, h: p.h, texts: p.texts, pdfPageNumber: Number.isInteger(p.pdfPageNumber) ? p.pdfPageNumber : null })),
+            pages: pages.map(p => ({ label: p.label, thumb: p.thumb || '', w: p.w, h: p.h, wallW: toNum(p.wallW) || 3000, wallH: toNum(p.wallH) || 2800, texts: p.texts, pdfPageNumber: Number.isInteger(p.pdfPageNumber) ? p.pdfPageNumber : null })),
             currentPage: currentPageIndex
         };
     }
@@ -1939,8 +1942,8 @@
         document.getElementById('clientAddress').addEventListener('input', () => { updatePrintHeader(); scheduleSave(); });
         document.getElementById('invoiceNum').addEventListener('input', () => { updatePrintHeader(); scheduleSave(); });
         document.getElementById('invoiceDate').addEventListener('input', () => { updatePrintHeader(); scheduleSave(); });
-        document.getElementById('wallW').addEventListener('input', () => scheduleSave());
-        document.getElementById('wallW').addEventListener('change', () => { calculate(); scheduleSave(); });
+        document.getElementById('wallW').addEventListener('input', () => { saveCurrentPageWallDimensions(); scheduleSave(); });
+        document.getElementById('wallW').addEventListener('change', () => { saveCurrentPageWallDimensions(); calculate(); scheduleSave(); });
         ['inputRealWidth', 'inputRealHeight'].forEach(id => {
             const input = document.getElementById(id);
             input.addEventListener('focus', () => input.select());
@@ -1955,17 +1958,24 @@
                 navigator.storage.persist().catch(() => {});
             }
         } catch (err) {}
-        document.getElementById('wallH').addEventListener('input', () => scheduleSave());
+        document.getElementById('wallH').addEventListener('input', () => { saveCurrentPageWallDimensions(); scheduleSave(); });
         document.getElementById('wallH').addEventListener('change', (e) => {
             const newH = parseFloat(e.target.value) || 0;
             if (lastWallH > 0 && newH > 0 && newH !== lastWallH && zones.length > 0) {
                 pushHistory();
                 const ratio = newH / lastWallH;
-                zones.forEach(z => { z.realHeight = Math.max(1, Math.round((z.realHeight || newH) * ratio)); });
+                zones.forEach(z => {
+                    if (zonePageIndex(z) === currentPageIndex) {
+                        z.realHeight = Math.max(1, Math.round((z.realHeight || newH) * ratio));
+                    }
+                });
                 renderList();
                 redrawCanvas();
             }
-            if (newH > 0) lastWallH = newH;
+            if (newH > 0) {
+                lastWallH = newH;
+                saveCurrentPageWallDimensions();
+            }
             calculate();
             scheduleSave();
         });
@@ -2267,6 +2277,29 @@
     /* ============ СТРАНИЦЫ (ПОСТРАНИЧНЫЙ ПРОСМОТР) ============ */
     function pageKey(projectId, i) { return 'page_' + projectId + '_' + i; }
     function zonePageIndex(z) { const p = parseInt(z && z.pg); return Number.isFinite(p) && p >= 0 ? p : 0; }
+    function getPageWallDimensions(pageIndex = currentPageIndex) {
+        const fallbackWidth = parseFloat(document.getElementById('wallW')?.value) || 3000;
+        const fallbackHeight = parseFloat(document.getElementById('wallH')?.value) || 2800;
+        const page = pages[pageIndex];
+        return {
+            width: page && toNum(page.wallW) > 0 ? toNum(page.wallW) : fallbackWidth,
+            height: page && toNum(page.wallH) > 0 ? toNum(page.wallH) : fallbackHeight
+        };
+    }
+    function saveCurrentPageWallDimensions() {
+        const page = pages[currentPageIndex];
+        if (!page) return;
+        const width = parseFloat(document.getElementById('wallW').value);
+        const height = parseFloat(document.getElementById('wallH').value);
+        if (width > 0) page.wallW = width;
+        if (height > 0) page.wallH = height;
+    }
+    function syncWallInputsForPage(pageIndex = currentPageIndex) {
+        const dims = getPageWallDimensions(pageIndex);
+        document.getElementById('wallW').value = dims.width;
+        document.getElementById('wallH').value = dims.height;
+        lastWallH = dims.height;
+    }
     function isZoneOnCurrentPage(z) { return zonePageIndex(z) === currentPageIndex; }
     function pagesCounted() { return pages.filter((p, i) => zones.some(z => zonePageIndex(z) === i)).length; }
     function resetPageInteraction() {
@@ -2369,7 +2402,9 @@
     async function showPage(index, forceDuringRecognition = false) {
         if (!pages.length) { resetCanvasView(); updatePagerUI(); return; }
         if (recognitionInProgress && index !== currentPageIndex && !forceDuringRecognition) return;
+        if (index !== currentPageIndex) saveCurrentPageWallDimensions();
         currentPageIndex = Math.max(0, Math.min(pages.length - 1, index));
+        syncWallInputsForPage(currentPageIndex);
         const renderRequestId = ++pageRenderRequestId;
         resetPageInteraction();
         const p = pages[currentPageIndex];
@@ -2428,12 +2463,16 @@
         if (zones.length > 0 && !confirm('Новые страницы заменят текущие: нарисованные зоны будут удалены. Продолжить?')) return false;
         resetPageInteraction();
         const oldCount = pages.length;
+        const defaultWallW = parseFloat(document.getElementById('wallW').value) || 3000;
+        const defaultWallH = parseFloat(document.getElementById('wallH').value) || 2800;
         pages = list.map((p, i) => ({
             label: p.label != null ? p.label : (i + 1),
             dataUrl: p.dataUrl || '',
             thumb: p.thumb || '',
             pdfPageNumber: Number.isInteger(p.pdfPageNumber) ? p.pdfPageNumber : null,
             w: toNum(p.w), h: toNum(p.h),
+            wallW: toNum(p.wallW) || defaultWallW,
+            wallH: toNum(p.wallH) || defaultWallH,
             texts: Array.isArray(p.texts) ? p.texts : []
         }));
         currentPageIndex = 0;
@@ -3733,21 +3772,16 @@
     }
 
     function calculate() {
-        const wallH = parseFloat(document.getElementById('wallH').value) || 2800;
-        const wallW = parseFloat(document.getElementById('wallW').value) || 3000;
-
         const c = computeCounts();
         const totalAreaSqM = c.areaSqM;
-        const totalElements = c.elements;
 
-        // Профили, клей, работа, доставка
-        const seams = totalElements > 0 ? totalElements - 1 : 0;
-        const connectM = (seams * wallH) / 1000;
-        const connectPieces = Math.ceil(connectM / 3);
-        const finishM = (wallW * 2 + wallH * 2) / 1000;
-        const finishPieces = Math.ceil(finishM / 3);
-        const lightConnectPieces = Math.ceil(connectM / 3);
-        const lightSkirtingPieces = Math.ceil(finishM / 3);
+        // Размеры стены не являются отдельной расчётной поверхностью.
+        // Поэтому стеновые профили и плинтусы, зависящие от wallW/wallH,
+        // не добавляются автоматически. В расчёт попадают только зоны.
+        const connectPieces = 0;
+        const finishPieces = 0;
+        const lightConnectPieces = 0;
+        const lightSkirtingPieces = 0;
         const gluePieces = Math.ceil(totalAreaSqM / 1.5);
 
         const tbody = document.getElementById('invoiceBody');

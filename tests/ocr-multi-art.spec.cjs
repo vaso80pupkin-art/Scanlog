@@ -352,8 +352,8 @@ test('добавляет в расчёт профиль и плинтус с п�
   });
   const lightProfile = result.find(row => row[1] === 'Профиль соединительный с подсветкой');
   const lightSkirting = result.find(row => row[1] === 'Плинтус 5 мм с подсветкой');
-  expect(lightProfile?.[2]).toBe('2');
-  expect(lightSkirting?.[2]).toBe('4');
+  expect(lightProfile).toBeUndefined();
+  expect(lightSkirting).toBeUndefined();
   expect(result.flat().some(value => /FLAT FRONT|SKIRTING|LIGHTING/i.test(value))).toBeFalsy();
 });
 

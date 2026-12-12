@@ -49,6 +49,34 @@ test.describe('Регрессии состояния проекта', () => {
     expect(await page.evaluate(() => currentWastePercent)).toBe(0);
   });
 
+  test('не учитывает размеры стен как отдельную поверхность в расчёте', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      pages = [
+        { label: 1, wallW: 3000, wallH: 2800 },
+        { label: 2, wallW: 5000, wallH: 4000 }
+      ];
+      zones = [
+        { type: 'panel', panelArt: 'K01-127X', realWidth: 1000, realHeight: 2000, qty: 2, pg: 0 },
+        { type: 'panel', panelArt: 'K01-127X', realWidth: 1000, realHeight: 2000, qty: 1, pg: 1 }
+      ];
+      currentPageIndex = 0;
+      syncWallInputsForPage(0);
+      const first = { width: wallW.value, height: wallH.value, dims: getPageWallDimensions(0) };
+      currentPageIndex = 1;
+      syncWallInputsForPage(1);
+      calculate();
+      const rows = Array.from(document.querySelectorAll('#invoiceBody tr')).map(row => ({
+        name: row.cells[1]?.textContent.trim() || '',
+        qty: row.cells[2]?.textContent.trim() || ''
+      }));
+      return { first, second: { width: wallW.value, height: wallH.value, dims: getPageWallDimensions(1) }, rows };
+    });
+    expect(result.first).toEqual({ width: '3000', height: '2800', dims: { width: 3000, height: 2800 } });
+    expect(result.second).toEqual({ width: '5000', height: '4000', dims: { width: 5000, height: 4000 } });
+    expect(result.rows.some(row => /профиль|плинтус/i.test(row.name))).toBe(false);
+  });
+
   test('добавляет Автоконтур первым инструментом и единую кнопку Контура', async ({ page }) => {
     await openApp(page);
     const tools = page.locator('.floating-tools .tool-btn');
@@ -203,7 +231,7 @@ test.describe('Регрессии состояния проекта', () => {
     const download = await downloadPromise;
     const content = await fs.readFile(await download.path(), 'utf8');
     const totalLine = content.trim().split('\n').at(-1);
-    // В сумму теперь также входит плинтус с подсветкой: 4 отрезка × 8 000 ₸.
-    expect(totalLine).toContain('54000.5');
+    // Размер стены и стеновые комплектующие не входят в итоговую сумму.
+    expect(totalLine).toContain('10000.5');
   });
 });
