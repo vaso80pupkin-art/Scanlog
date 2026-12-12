@@ -2,6 +2,9 @@
   "name": "scanlog",
   "private": true,
   "scripts": {
+    "build": "python3 scripts/build_panel_thumbnails.py",
+    "build:thumbnails": "python3 scripts/build_panel_thumbnails.py",
+    "test:build": "python3 -m unittest discover -s tests -p 'test_*.py'",
     "test": "playwright test",
     "test:visual": "playwright test",
     "test:visual:update": "playwright test --update-snapshots"

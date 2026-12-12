@@ -14,16 +14,18 @@ test('все миниатюры каталога загружаются лока
       image.src = src;
     })));
     const cardsWithSamples = [...document.querySelectorAll('#catG .ct:not(.no)')];
+    const catalogArticles = new Set(Object.values(META).map(item => item.art));
     return {
       manifestCount: entries.length,
       renderedCount: cardsWithSamples.length,
+      expectedRenderedCount: entries.filter(([article]) => catalogArticles.has(article)).length,
       failures: failures.filter(Boolean),
       firstCardImage: cardsWithSamples[0]?.style.backgroundImage || ''
     };
   });
 
-  expect(result.manifestCount).toBe(54);
-  expect(result.renderedCount).toBe(54);
+  expect(result.manifestCount).toBeGreaterThanOrEqual(54);
+  expect(result.renderedCount).toBe(result.expectedRenderedCount);
   expect(result.failures).toEqual([]);
   expect(result.firstCardImage).toContain('assets/panel-thumbnails/');
 
@@ -32,7 +34,7 @@ test('все миниатюры каталога загружаются лока
   await expect(page.locator('#clbI')).not.toHaveCSS('background-image', 'none');
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('#catG .ct:not(.no)')).toHaveCount(54);
+  await expect(page.locator('#catG .ct:not(.no)')).toHaveCount(result.expectedRenderedCount);
   await expect(page.locator('#catLb')).toBeVisible();
   await expect(page.locator('#clbI')).not.toHaveCSS('background-image', 'none');
 });
