@@ -4352,11 +4352,7 @@
     const thumbCache={};
     function thumbUrl(a){
         if(a in thumbCache)return thumbCache[a];
-        const d=(window.THUMBS||{})[a];let u='';
-        if(d){
-            try{const bin=atob(d),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);u=URL.createObjectURL(new Blob([arr],{type:'image/jpeg'}))}
-            catch(e){u='data:image/jpeg;base64,'+d}
-        }
+        const u=(window.THUMB_FILES||{})[a]||'';
         thumbCache[a]=u;return u;
     }
     function catInit(){
@@ -4473,24 +4469,6 @@
     document.addEventListener('keydown',function(e){if(e.key==='Escape'){const contour=document.getElementById('contourSettings');if(contour&&contour.classList.contains('open')){contour.classList.remove('open');return}if(catLb.style.display==='block')catLbClose();else if(catM.style.display==='block')catClose()}});
     catInit();
 </script>
-
-<script>
-/* ========================================================================
- * ⚠️ ВАЖНО: БАЗА ОБРАЗЦОВ КАТАЛОГА (window.THUMBS)
- * ========================================================================
- * В этой версии блок с base64-изображениями удалён (он занимает ~500 КБ).
- * Всё работает без него — только в каталоге вместо миниатюр будет
- * «нет образца».
- *
- * ЕСЛИ НУЖНЫ ОБРАЗЦЫ:
- * Откройте оригинальный файл forone_pro_v41_pdf.html в редакторе,
- * найдите блок:
- *
- *     window.THUMBS={"H003-H":"/9j/4AAQ...","H006-H":"/9j/...", ... };
- *
- * Скопируйте его целиком и вставьте сюда вместо строки ниже.
- * ======================================================================== */
-window.THUMBS = window.THUMBS || {};
-</script>
+<script src="assets/panel-thumbnails/manifest.js"></script>
 </body>
 </html>
