@@ -35,14 +35,17 @@ class BuildPanelThumbnailsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output_dir = Path(temporary) / "assets" / "panel-thumbnails"
             count = builder.build_from_html(self.html, output_dir)
-            self.assertEqual(count, 2)
+            self.assertEqual(count, 3)
             self.assertEqual((output_dir / "K01-53N.jpg").read_bytes(), self.jpeg)
             self.assertEqual((output_dir / "M_P-300A.jpg").read_bytes(), self.jpeg)
+            supplemental = builder.SUPPLEMENTAL_SOURCE_DIR / "M_P-028K.jpg"
+            self.assertEqual((output_dir / "M_P-028K.jpg").read_bytes(), supplemental.read_bytes())
 
             manifest = (output_dir / "manifest.js").read_text(encoding="utf-8")
             self.assertIn('"K01-53N":"assets/panel-thumbnails/K01-53N.jpg"', manifest)
             self.assertIn('"M/P-300A":"assets/panel-thumbnails/M_P-300A.jpg"', manifest)
-            self.assertEqual(builder.build_from_html(self.html, output_dir, check=True), 2)
+            self.assertIn('"M/P-028K":"assets/panel-thumbnails/M_P-028K.jpg"', manifest)
+            self.assertEqual(builder.build_from_html(self.html, output_dir, check=True), 3)
 
             future_rows = self.rows + [{"code": "K01-400N", "series": "Future", "img": self.rows[0]["img"]}]
             future_html = "<script>const DATA = " + json.dumps(future_rows) + ";</script>"

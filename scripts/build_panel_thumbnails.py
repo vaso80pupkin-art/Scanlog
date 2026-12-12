@@ -17,6 +17,9 @@ SOURCE_URL = "https://vaso80pupkin-art.github.io/-/"
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT_DIR = ROOT / "assets" / "panel-thumbnails"
 DEFAULT_ASSET_PREFIX = "assets/panel-thumbnails/"
+# Manufacturer sample absent from the source catalog's 54-item DATA array.
+SUPPLEMENTAL_SOURCE_DIR = ROOT / "scripts" / "panel_thumbnail_sources"
+SUPPLEMENTAL_THUMBNAILS = {"M/P-028K": "M_P-028K.jpg"}
 # The source catalog and Scanlog use different public codes for this one item.
 CANONICAL_ALIASES = {"K01-53H": "K01-53N"}
 DATA_DECLARATION = re.compile(r"\b(?:const|let|var)\s+DATA\s*=\s*")
@@ -120,13 +123,39 @@ def _manifest_text(thumbnails: Iterable[Thumbnail], asset_prefix: str) -> str:
     )
 
 
+def _add_supplemental_thumbnails(thumbnails: list[Thumbnail]) -> list[Thumbnail]:
+    """Include checked-in local samples when the source catalog lacks them."""
+    result = list(thumbnails)
+    present_articles = {item.article for item in result}
+    present_filenames = {item.filename: item.article for item in result}
+
+    for article, filename in SUPPLEMENTAL_THUMBNAILS.items():
+        # If the primary source later gains this article, prefer its current image.
+        if article in present_articles:
+            continue
+        source_path = SUPPLEMENTAL_SOURCE_DIR / filename
+        try:
+            content = source_path.read_bytes()
+        except OSError as exc:
+            raise BuildError(f"Cannot read supplemental image for {article} at {source_path}: {exc}") from exc
+        _validate_image("jpg", content, article)
+        previous = present_filenames.get(filename)
+        if previous and previous != article:
+            raise BuildError(f"Articles {previous} and {article} map to the same file {filename}.")
+        result.append(Thumbnail(article, filename, content))
+        present_articles.add(article)
+        present_filenames[filename] = article
+
+    return result
+
+
 def build_from_html(
     source_html: str,
     output_dir: Path,
     asset_prefix: str = DEFAULT_ASSET_PREFIX,
     check: bool = False,
 ) -> int:
-    thumbnails = extract_thumbnails(source_html)
+    thumbnails = _add_supplemental_thumbnails(extract_thumbnails(source_html))
     manifest = _manifest_text(thumbnails, asset_prefix)
     output_dir = Path(output_dir)
     manifest_path = output_dir / "manifest.js"

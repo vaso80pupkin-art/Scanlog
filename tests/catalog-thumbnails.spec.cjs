@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-test('все миниатюры каталога загружаются локально и открываются на мобильном экране', async ({ page }) => {
+test('все миниатюры каталога загружаются; отсутствуют только три согласованные позиции', async ({ page }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#editorView')).toBeVisible();
   await page.evaluate(() => catOpen());
@@ -14,17 +14,26 @@ test('все миниатюры каталога загружаются лока
       image.src = src;
     })));
     const cardsWithSamples = [...document.querySelectorAll('#catG .ct:not(.no)')];
-    const catalogArticles = new Set(Object.values(META).map(item => item.art));
+    const catalogArticles = Object.entries(META_DEF).map(([key, item]) => item[5] || key);
+    const manifestArticles = new Set(entries.map(([article]) => article));
+    const missingArticles = catalogArticles.filter(article => !manifestArticles.has(article)).sort();
+    const unexpectedArticles = [...manifestArticles].filter(article => !catalogArticles.includes(article)).sort();
     return {
+      catalogCount: catalogArticles.length,
       manifestCount: entries.length,
       renderedCount: cardsWithSamples.length,
-      expectedRenderedCount: entries.filter(([article]) => catalogArticles.has(article)).length,
+      expectedRenderedCount: catalogArticles.length - missingArticles.length,
+      missingArticles,
+      unexpectedArticles,
       failures: failures.filter(Boolean),
       firstCardImage: cardsWithSamples[0]?.style.backgroundImage || ''
     };
   });
 
-  expect(result.manifestCount).toBeGreaterThanOrEqual(54);
+  expect(result.catalogCount).toBe(58);
+  expect(result.manifestCount).toBe(55);
+  expect(result.missingArticles).toEqual(['K01-277A', 'M/K02-043T', 'M/Q-105A']);
+  expect(result.unexpectedArticles).toEqual([]);
   expect(result.renderedCount).toBe(result.expectedRenderedCount);
   expect(result.failures).toEqual([]);
   expect(result.firstCardImage).toContain('assets/panel-thumbnails/');
