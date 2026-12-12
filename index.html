@@ -3654,11 +3654,18 @@
         const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1), uni = a.w * a.h + b.w * b.h - inter;
         return uni > 0 ? inter / uni : 0;
     }
-    function autoLineColor(d) {
+    function autoLineColor(d, W, H) {
         const h = {};
-        for (let i = 0; i < d.length; i += 16) {
+        for (let y = 1; y < H - 1; y += 3) for (let x = 1; x < W - 1; x += 3) {
+            const i = (y * W + x) * 4;
             const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-            if (mx - mn > 40 && mx < 200) {
+            let edgeContrast = 0;
+            for (const j of [i - 4, i + 4, i - W * 4, i + W * 4]) {
+                edgeContrast = Math.max(edgeContrast, Math.abs(r - d[j]), Math.abs(g - d[j + 1]), Math.abs(b - d[j + 2]));
+            }
+            // Считать цвета на границах, а не площадь ровной заливки: так цвет материала
+            // панели не вытесняет цвет линий и не превращает сами панели в «фон».
+            if (edgeContrast >= 28 && ((mx - mn > 40 && mx < 220) || mx < 90)) {
                 const k = (r >> 5) + ',' + (g >> 5) + ',' + (b >> 5), o = h[k] || (h[k] = { n: 0, r: 0, g: 0, b: 0 });
                 o.n++; o.r += r; o.g += g; o.b += b;
             }
@@ -3666,6 +3673,53 @@
         let best = null;
         for (const k in h) if (!best || h[k].n > best.n) best = h[k];
         return best && best.n > 30 ? [best.r / best.n | 0, best.g / best.n | 0, best.b / best.n | 0] : [0, 0, 0];
+    }
+    function panelInteriorStats(imgData, W, H, rect) {
+        const d = imgData.data;
+        const x0 = Math.max(0, Math.round(rect.x + rect.w * 0.18)), x1 = Math.min(W, Math.round(rect.x + rect.w * 0.82));
+        const y0 = Math.max(0, Math.round(rect.y + rect.h * 0.18)), y1 = Math.min(H, Math.round(rect.y + rect.h * 0.82));
+        if (x1 <= x0 || y1 <= y0) return { nearWhiteRatio: 0, luminanceStdDev: 255, nonWhiteRatio: 1 };
+        const sx = Math.max(1, Math.floor((x1 - x0) / 36)), sy = Math.max(1, Math.floor((y1 - y0) / 36));
+        let count = 0, nearWhite = 0, nonWhite = 0, sum = 0, sumSq = 0;
+        for (let y = y0; y < y1; y += sy) for (let x = x0; x < x1; x += sx) {
+            const i = (y * W + x) * 4, r = d[i], g = d[i + 1], b = d[i + 2];
+            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            count++; sum += lum; sumSq += lum * lum;
+            if (r >= 247 && g >= 247 && b >= 247) nearWhite++;
+            if (r < 238 || g < 238 || b < 238 || Math.max(r, g, b) - Math.min(r, g, b) > 18) nonWhite++;
+        }
+        const mean = sum / Math.max(1, count);
+        const variance = Math.max(0, sumSq / Math.max(1, count) - mean * mean);
+        return {
+            nearWhiteRatio: nearWhite / Math.max(1, count),
+            luminanceStdDev: Math.sqrt(variance),
+            nonWhiteRatio: nonWhite / Math.max(1, count)
+        };
+    }
+    function verticalStripeScore(imgData, W, H, rect) {
+        const d = imgData.data;
+        const x0 = Math.max(0, Math.round(rect.x + rect.w * 0.12)), x1 = Math.min(W, Math.round(rect.x + rect.w * 0.88));
+        const y0 = Math.max(0, Math.round(rect.y + rect.h * 0.18)), y1 = Math.min(H, Math.round(rect.y + rect.h * 0.82));
+        const columns = Math.min(128, x1 - x0), rows = Math.min(48, y1 - y0);
+        if (columns < 8 || rows < 4) return 0;
+        const profile = [];
+        for (let c = 0; c < columns; c++) {
+            const x = Math.min(x1 - 1, x0 + Math.floor((c + 0.5) * (x1 - x0) / columns));
+            let sum = 0;
+            for (let r = 0; r < rows; r++) {
+                const y = Math.min(y1 - 1, y0 + Math.floor((r + 0.5) * (y1 - y0) / rows));
+                const i = (y * W + x) * 4;
+                sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+            }
+            profile.push(sum / rows);
+        }
+        const mean = profile.reduce((a, b) => a + b, 0) / profile.length;
+        const stdDev = Math.sqrt(profile.reduce((a, v) => a + (v - mean) ** 2, 0) / profile.length);
+        if (stdDev < 10) return 0;
+        const threshold = Math.max(10, Math.min(35, stdDev * 0.42));
+        let transitions = 0;
+        for (let i = 1; i < profile.length; i++) if (Math.abs(profile[i] - profile[i - 1]) >= threshold) transitions++;
+        return Math.max(0, Math.min(1, transitions / 10, stdDev / 32));
     }
     function dilateMask(m, w, h, r) {
         const t = new Uint8Array(w * h), o = new Uint8Array(w * h);
@@ -3705,7 +3759,7 @@
     }
     function detectPanelRects(imgData, W, H) {
         const d = imgData.data, g = Math.max(1, Math.round(Math.max(W, H) / 1200)), gw = Math.ceil(W / g), gh = Math.ceil(H / g);
-        const col = autoLineColor(d), t2 = 70 * 70, m = new Uint8Array(gw * gh);
+        const col = autoLineColor(d, W, H), t2 = 70 * 70, m = new Uint8Array(gw * gh);
         for (let y = 0; y < H; y++) {
             const row = ((y / g) | 0) * gw;
             for (let x = 0; x < W; x++) {
@@ -3766,10 +3820,15 @@
                     if (Math.min(...sides) < 0.2 || sides.reduce((a, b) => a + b, 0) / sides.length < 0.42) continue;
                     const X = Math.max(0, (x1 - r) * g), Y = Math.max(0, (y1 - r) * g);
                     const w = Math.min(W - X, (bw + 2 * r) * g), h = Math.min(H - Y, (bh + 2 * r) * g);
+                    const fillStats = panelInteriorStats(imgData, W, H, { x: X, y: Y, w, h });
+                    const stripeScore = verticalStripeScore(imgData, W, H, { x: X, y: Y, w, h });
                     const componentPoints = detectPanelComponentContour(lab, n, gw, gh, g, x1, y1, x2, y2);
                     const polygonArea = componentPoints ? autoContourPolygonArea(componentPoints) : 0;
                     const polygonIsUseful = componentPoints && componentPoints.length >= 6 && polygonArea < (w * h * 0.97);
-                    res.push({ x: X, y: Y, w, h, fill: cnt / (bw * bh), isPoly: !!polygonIsUseful, points: polygonIsUseful ? componentPoints : null });
+                    const blankWhiteInterior = fillStats.nearWhiteRatio >= 0.97 && fillStats.luminanceStdDev <= 4.5 && fillStats.nonWhiteRatio <= 0.02;
+                    res.push({ x: X, y: Y, w, h, fill: cnt / (bw * bh), isPoly: !!polygonIsUseful, points: polygonIsUseful ? componentPoints : null,
+                        verticalStripeScore: stripeScore, blankWhiteInterior,
+                        surfaceEvidence: !blankWhiteInterior && (fillStats.nearWhiteRatio < 0.97 || fillStats.nonWhiteRatio >= 0.12 || fillStats.luminanceStdDev >= 8 || stripeScore >= 0.3) });
                 }
             }
             res.forEach(o => {
@@ -3781,9 +3840,11 @@
             });
         }
         found.sort((a, b) => a.x - b.x || a.y - b.y);
-        return found;
+        const result = found.filter(item => item.surfaceEvidence);
+        result.forEach(item => { delete item.blankWhiteInterior; delete item.surfaceEvidence; });
+        return result;
     }
-    detectPanelRects.geometryVersion = 2;
+    detectPanelRects.geometryVersion = 3;
     function textNumbers() {
         return pdfTexts.map(t => t.s.replace(/\s/g, '')).filter(s => /^\d{3,5}$/.test(s)).map(Number).filter(n => n >= 100);
     }
@@ -3806,6 +3867,32 @@
         const value = canonArt(s);
         return Object.keys(catalog.louvers).sort((a, b) => canonArt(b).length - canonArt(a).length)
             .find(k => value === canonArt(k) || value.includes(canonArt(k))) || null;
+    }
+    function hasLouverMarker(text) {
+        const compact = String(text || '').normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/[^a-zа-яё0-9]+/gi, '');
+        const variants = [compact, [...compact].reverse().join('')];
+        return variants.some(value => /лувер|лювер|жалюз|рейк|ламел|l[o0]uv(?:er|re)s?/i.test(value));
+    }
+    function louverTextEvidence(rect, texts = pdfTexts) {
+        const inside = (texts || []).filter(item => {
+            const x = Number(item.x) || 0, y = Number(item.y) || 0;
+            const w = Math.max(1, Number(item.w) || 1), h = Math.max(1, Number(item.h) || 1);
+            const cx = x + w / 2, cy = y + h / 2;
+            return cx >= rect.x && cx <= rect.x + rect.w && cy >= rect.y && cy <= rect.y + rect.h;
+        });
+        const text = inside.map(item => String(item.s || '')).join(' ');
+        const label = hasLouverMarker(text);
+        return { label, art: label ? findCatalogLouverArt(text) : null };
+    }
+    function materialForAutoCandidate(candidate, index, materials, defaultLouverArt = '') {
+        const louvers = materials.filter(material => material.type === 'louver');
+        const hasLouverEvidence = candidate && (candidate.louverLabel ||
+            (candidate.verticalStripeScore >= 0.72 && louvers.length > 0));
+        if (hasLouverEvidence) {
+            const art = candidate.louverArtHint || louvers[Math.min(index, louvers.length - 1)]?.art || defaultLouverArt;
+            if (art) return { type: 'louver', art, raw: art };
+        }
+        return materials[Math.min(index, materials.length - 1)];
     }
     function stampTextLines() {
         const tx = pdfTexts.filter(t => !t.ocr).filter(t => String(t.s || '').trim());
@@ -3979,7 +4066,7 @@
         lines.forEach(line => {
             const text = line.text;
             const lower = text.toLocaleLowerCase('ru-RU');
-            const explicitType = /лувер|жалюз|рейк/i.test(lower) ? 'louver' : (/панел/i.test(lower) ? 'panel' : null);
+            const explicitType = hasLouverMarker(text) ? 'louver' : (/панел/i.test(lower) ? 'panel' : null);
             const lineType = explicitType || pendingType;
             if (explicitType && !catalogCodes(text, explicitType === 'louver' ? catalog.louvers : catalog.panels).length) {
                 pendingType = explicitType;
@@ -4064,6 +4151,10 @@
                     pageRecord.geometryVersion = geometryVersion;
                 }
             }
+            rects = rects.map(r => {
+                const evidence = louverTextEvidence(r);
+                return { ...r, louverLabel: evidence.label, louverArtHint: evidence.art };
+            });
             // Повторное распознавание обновляет прежние авто-зоны этой страницы, а не добавляет дубли.
             // Ручные зоны (нарисованные инструментами) не трогаем.
             const pageZones = zones.filter(z => zonePageIndex(z) === detectionPageIndex);
@@ -4136,7 +4227,9 @@
                 art: st.art || document.getElementById('panelType').value,
                 raw: st.artRaw || document.getElementById('panelType').value
             }];
-            const materialForCandidate = index => materials[Math.min(index, materials.length - 1)];
+            const materialForCandidate = index => materialForAutoCandidate(
+                candidates[index], index, materials, document.getElementById('louverWidth').value
+            );
             const applyAutoMaterial = (zone, material) => {
                 if (!zone || !material) return;
                 if (zone.articleManual) return;

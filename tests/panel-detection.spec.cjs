@@ -1,0 +1,117 @@
+const { test, expect } = require('@playwright/test');
+
+test('отбрасывает пустую белую область рядом с цветной панелью', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    const width = 500, height = 400;
+    const image = new ImageData(width, height);
+    for (let i = 0; i < image.data.length; i += 4) {
+      image.data[i] = 255; image.data[i + 1] = 255; image.data[i + 2] = 255; image.data[i + 3] = 255;
+    }
+    const drawBox = (left, top, boxWidth, boxHeight, fill) => {
+      for (let y = top; y < top + boxHeight; y++) for (let x = left; x < left + boxWidth; x++) {
+        const border = x - left < 5 || left + boxWidth - x <= 5 || y - top < 5 || top + boxHeight - y <= 5;
+        const i = (y * width + x) * 4, color = border ? [25, 25, 25] : fill;
+        image.data[i] = color[0]; image.data[i + 1] = color[1]; image.data[i + 2] = color[2]; image.data[i + 3] = 255;
+      }
+    };
+    drawBox(40, 50, 120, 260, [190, 75, 65]);
+    drawBox(240, 50, 120, 260, [255, 255, 255]);
+    const onlyWhite = new ImageData(width, height);
+    for (let i = 0; i < onlyWhite.data.length; i += 4) {
+      onlyWhite.data[i] = 255; onlyWhite.data[i + 1] = 255; onlyWhite.data[i + 2] = 255; onlyWhite.data[i + 3] = 255;
+    }
+    for (let y = 50; y < 310; y++) for (let x = 40; x < 160; x++) {
+      const border = x - 40 < 5 || 160 - x <= 5 || y - 50 < 5 || 310 - y <= 5;
+      const i = (y * width + x) * 4, color = border ? 25 : 255;
+      onlyWhite.data[i] = color; onlyWhite.data[i + 1] = color; onlyWhite.data[i + 2] = color; onlyWhite.data[i + 3] = 255;
+    }
+    return {
+      withColoredPanel: detectPanelRects(image, width, height).map(rect => ({ x: rect.x, w: rect.w, h: rect.h })),
+      whiteOnlyCount: detectPanelRects(onlyWhite, width, height).length
+    };
+  });
+  expect(result.withColoredPanel).toHaveLength(1);
+  expect(result.withColoredPanel[0].x).toBeLessThan(200);
+  expect(result.whiteOnlyCount).toBe(0);
+});
+
+test('выделяет вертикальные полосы как визуальный признак лувера, но не горизонтальную штриховку', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    const width = 220, height = 260;
+    const makeImage = orientation => {
+      const image = new ImageData(width, height);
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+        let value = 248;
+        if (x >= 20 && x < 200 && y >= 20 && y < 240) {
+          const coordinate = orientation === 'vertical' ? x - 20 : y - 20;
+          value = Math.floor(coordinate / 12) % 2 ? 65 : 225;
+        }
+        const i = (y * width + x) * 4;
+        image.data[i] = value; image.data[i + 1] = value; image.data[i + 2] = value; image.data[i + 3] = 255;
+      }
+      return image;
+    };
+    const rect = { x: 20, y: 20, w: 180, h: 220 };
+    return {
+      vertical: verticalStripeScore(makeImage('vertical'), width, height, rect),
+      horizontal: verticalStripeScore(makeImage('horizontal'), width, height, rect)
+    };
+  });
+  expect(result.vertical).toBeGreaterThanOrEqual(0.7);
+  expect(result.horizontal).toBeLessThan(0.2);
+});
+
+test('распознаёт подписи лувера на русском и английском независимо от направления текста', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    Object.defineProperty(img, 'width', { value: 1000, configurable: true });
+    Object.defineProperty(img, 'height', { value: 1000, configurable: true });
+    pdfTexts = [
+      { s: 'Horizontal L O U V E R: K01-17N', x: 40, y: 720, w: 260, h: 16, ocr: 0 },
+      { s: 'Вертикальная жалюзи: H006-H', x: 40, y: 748, w: 240, h: 16, ocr: 0 }
+    ];
+    const stamp = readStamp().materials;
+    const inside = louverTextEvidence({ x: 100, y: 100, w: 200, h: 220 }, [
+      { s: 'L O U V R E', x: 130, y: 120, w: 60, h: 14 },
+      { s: 'K01-17N', x: 140, y: 150, w: 70, h: 14 }
+    ]);
+    const outside = louverTextEvidence({ x: 100, y: 100, w: 200, h: 220 }, [
+      { s: 'Louver', x: 500, y: 500, w: 60, h: 14 }
+    ]);
+    return {
+      markers: [hasLouverMarker('Вертикальная надпись: Л У В Е Р'), hasLouverMarker('Horizontal L O U V E R'), hasLouverMarker('Вертикальная панель')],
+      stamp,
+      inside,
+      outside
+    };
+  });
+  expect(result.markers).toEqual([true, true, false]);
+  expect(result.stamp).toEqual([
+    { type: 'louver', art: 'K01-17N', raw: 'K01-17N' },
+    { type: 'louver', art: 'H006-H', raw: 'H006-H' }
+  ]);
+  expect(result.inside).toEqual({ label: true, art: 'K01-17N' });
+  expect(result.outside).toEqual({ label: false, art: null });
+});
+
+test('не переименовывает обычную панель в лувер по слабой полосатости без подтверждения', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    const materials = [
+      { type: 'panel', art: 'K01-127X', raw: 'K01-127X' },
+      { type: 'louver', art: 'K01-17N', raw: 'K01-17N' }
+    ];
+    return {
+      labeled: materialForAutoCandidate({ louverLabel: true, louverArtHint: 'H006-H', verticalStripeScore: 0.1 }, 0, materials),
+      stripedOnLouverPage: materialForAutoCandidate({ louverLabel: false, verticalStripeScore: 0.8 }, 0, materials),
+      ordinaryStripedPanel: materialForAutoCandidate({ louverLabel: false, verticalStripeScore: 0.4 }, 0, materials),
+      stripeWithoutLouverText: materialForAutoCandidate({ louverLabel: false, verticalStripeScore: 0.9 }, 0, [materials[0]])
+    };
+  });
+  expect(result.labeled).toEqual({ type: 'louver', art: 'H006-H', raw: 'H006-H' });
+  expect(result.stripedOnLouverPage).toEqual({ type: 'louver', art: 'K01-17N', raw: 'K01-17N' });
+  expect(result.ordinaryStripedPanel).toEqual({ type: 'panel', art: 'K01-127X', raw: 'K01-127X' });
+  expect(result.stripeWithoutLouverText).toEqual({ type: 'panel', art: 'K01-127X', raw: 'K01-127X' });
+});
