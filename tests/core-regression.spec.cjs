@@ -7,6 +7,14 @@ async function openApp(page) {
 }
 
 test.describe('Регрессии состояния проекта', () => {
+  test('новый проект начинает с нулевого запаса на раскрой', async ({ page }) => {
+    await openApp(page);
+    await expect(page.locator('#wasteSlider')).toHaveValue('0');
+    await expect(page.locator('#wasteLabel')).toHaveText('0%');
+    const waste = await page.evaluate(() => currentWastePercent);
+    expect(waste).toBe(0);
+  });
+
   test('повреждённый список проектов не ломает запуск', async ({ page }) => {
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
@@ -26,6 +34,8 @@ test.describe('Регрессии состояния проекта', () => {
       document.getElementById('priceMode').value = 'partner';
       document.getElementById('panelType').value = 'H006-H';
       document.getElementById('louverWidth').value = 'H006-H';
+      document.getElementById('wasteSlider').value = '15';
+      updateWaste('15');
       await clearState();
     });
     await expect(page.locator('#wallW')).toHaveValue('3000');
@@ -34,6 +44,9 @@ test.describe('Регрессии состояния проекта', () => {
     await expect(page.locator('#priceMode')).toHaveValue('retail');
     await expect(page.locator('#panelType')).toHaveValue('K01-127X');
     await expect(page.locator('#louverWidth')).toHaveValue('K01-17N');
+    await expect(page.locator('#wasteSlider')).toHaveValue('0');
+    await expect(page.locator('#wasteLabel')).toHaveText('0%');
+    expect(await page.evaluate(() => currentWastePercent)).toBe(0);
   });
 
   test('добавляет Автоконтур первым инструментом и единую кнопку Контура', async ({ page }) => {
