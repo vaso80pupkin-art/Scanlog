@@ -133,6 +133,18 @@ test.describe('Регрессии состояния проекта', () => {
     expect(result.positioned).toBe(true);
   });
 
+  test('кнопки панели инструментов переключаются и раскрывают настройки на ПК', async ({ page }) => {
+    await openApp(page);
+    await page.locator('#btnContour').click();
+    await expect(page.locator('#btnContour')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#contourSettings')).toHaveClass(/open/);
+    await page.locator('#btnAutoContour').click();
+    await expect(page.locator('#btnAutoContour')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#btnContour')).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('#btnIntelligentScissors').click();
+    await expect(page.locator('#btnIntelligentScissors')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('старые имена инструментов совместимы с единым Контуром', async ({ page }) => {
     await openApp(page);
     const result = await page.evaluate(() => {
@@ -234,6 +246,29 @@ test.describe('Регрессии состояния проекта', () => {
     expect(result.modalClosed).toBe(true);
     expect(result.old).toEqual({ panelArt: 'K01-53N', realWidth: 1300, realHeight: 2900, qty: 3, x: 100, y: 100, w: 180, h: 180 });
     expect(result.newZone).toMatchObject({ x: 150, y: 150, w: 150, h: 150 });
+  });
+
+  test('ручка зоны изменяет её размер, а не создаёт новую область', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      pages = [{ label: 1 }];
+      currentPageIndex = 0;
+      zones = [{ id: 'resize-zone', type: 'panel', panelArt: 'K01-53N',
+        x: 100, y: 100, w: 180, h: 180, realWidth: 1300, realHeight: 2900, qty: 1, pg: 0 }];
+      img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+      canvas.width = 1000; canvas.height = 1000;
+      canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 1000, right: 1000, bottom: 1000 });
+      setTool('contour');
+      const event = (x, y) => ({ clientX: x, clientY: y, pointerId: 77, preventDefault() {} });
+      handlePointerDown(event(280, 280));
+      const startedResize = isResizing && resizingZone?.id === 'resize-zone';
+      handlePointerMove(event(320, 340));
+      handlePointerUp(event(320, 340));
+      return { startedResize, count: zones.length, zone: zones[0] && { x: zones[0].x, y: zones[0].y, w: zones[0].w, h: zones[0].h } };
+    });
+    expect(result.startedResize).toBe(true);
+    expect(result.count).toBe(1);
+    expect(result.zone).toEqual({ x: 100, y: 100, w: 220, h: 240 });
   });
 
   test('упрощение Автоконтура сохраняет ортогональные сегменты', async ({ page }) => {

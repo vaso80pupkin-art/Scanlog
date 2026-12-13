@@ -1879,7 +1879,10 @@
         if (!wrapper) return;
         wrapper.addEventListener('pointerdown', (e) => {
             if (e.button !== undefined && e.button !== 0) return;
-            if (e.target.closest('button, input, select, textarea, option, .searchable-select-menu')) return;
+            // Кнопки инструментов используют div с role=button. Их клики
+            // нельзя превращать в перетаскивание всей панели: иначе desktop
+            // Pointer Capture меняет target клика и inline onclick не срабатывает.
+            if (e.target.closest('button, input, select, textarea, option, .tool-btn, .searchable-select-menu')) return;
             const rect = wrapper.getBoundingClientRect();
             const containerRect = document.getElementById('canvasContainer').getBoundingClientRect();
             toolPanelDrag = {
@@ -3092,10 +3095,10 @@
             handleScissorsClick(pos);
             return;
         }
-        // В режимах выделения любое нажатие начинает новую независимую зону.
-        // Ручки существующих зон обрабатываются только в режиме «Сдвиг»;
-        // иначе нахлёст с соседней зоной мог ошибочно запускать её изменение.
-        if (currentTool === 'move' && !isDrawingPoly && !isDrawingRect) {
+        // Нажатие точно на ручку изменяет размер существующей зоны.
+        // Нажатие внутри её площади, но не на ручку, по-прежнему начинает
+        // новую независимую зону и допускает нахлёст.
+        if (!isDrawingPoly && !isDrawingRect) {
             for (let z of zones) {
                 if (!isZoneOnCurrentPage(z)) continue;
                 for (let h of getZoneHandles(z)) {
