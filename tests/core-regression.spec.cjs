@@ -199,6 +199,114 @@ test.describe('Регрессии состояния проекта', () => {
     await expect(page.locator('#btnIntelligentScissors')).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('кнопки и индикатор Контура показывают цвета и выбранную форму/материал', async ({ page }) => {
+    await openApp(page);
+    const state = await page.evaluate(() => {
+      setContourShape('rect');
+      setContourMaterial('panel');
+      const styles = id => {
+        const button = document.getElementById(id);
+        return { color: getComputedStyle(button).color, background: getComputedStyle(button).backgroundImage };
+      };
+      const contour = document.getElementById('btnContour');
+      const initial = { shape: contour.dataset.shape, material: contour.dataset.material, indicator: document.getElementById('contourModeIndicator').textContent };
+      setContourShape('polygon');
+      setContourMaterial('louver');
+      return {
+        auto: styles('btnAutoContour'), scissors: styles('btnIntelligentScissors'), contour: styles('btnContour'), initial,
+        updated: { shape: contour.dataset.shape, material: contour.dataset.material, indicator: document.getElementById('contourModeIndicator').textContent, title: contour.title }
+      };
+    });
+    expect(state.auto.color).toContain('245, 158, 11');
+    expect(state.scissors.color).toContain('239, 68, 68');
+    expect(state.contour.background).toContain('linear-gradient');
+    expect(state.contour.background).toContain('20, 83, 45');
+    expect(state.contour.background).toContain('59, 130, 246');
+    expect(state.initial).toEqual({ shape: 'rect', material: 'panel', indicator: '▭ Панель' });
+    expect(state.updated).toMatchObject({ shape: 'polygon', material: 'louver', indicator: '⬡ Лувер', title: 'Контур — Многоуг., лувер' });
+  });
+
+  test('цвета инструментов и выделенный материал согласованы во всех цветовых темах', async ({ page }) => {
+    await openApp(page);
+    const themes = await page.evaluate(() => {
+      const noTransitions = document.createElement('style');
+      noTransitions.textContent = '* { transition: none !important; }';
+      document.head.appendChild(noTransitions);
+      const names = ['', 'theme-emerald', 'theme-matcha', 'theme-light', 'theme-golden', 'theme-brand'];
+      return names.map(theme => {
+        document.body.className = theme;
+        setContourShape('polygon'); setContourMaterial('louver');
+        const color = selector => getComputedStyle(document.querySelector(selector)).color;
+        return {
+          theme,
+          auto: color('#btnAutoContour'), scissors: color('#btnIntelligentScissors'),
+          louverShape: color('#contourShapePolygon'), louverMaterial: color('#contourMaterialLouver'),
+          panelShape: (() => { setContourMaterial('panel'); return color('#contourShapePolygon'); })()
+        };
+      });
+    });
+    for (const theme of themes) {
+      expect(theme.auto).toContain(theme.theme === 'theme-light' || theme.theme === 'theme-brand' ? '146, 64, 14' : '245, 158, 11');
+      expect(theme.scissors).toContain(theme.theme === 'theme-light' || theme.theme === 'theme-brand' ? '185, 28, 28' : '239, 68, 68');
+      const expectedLouver = theme.theme === 'theme-light' || theme.theme === 'theme-brand' ? '29, 78, 216' : '59, 130, 246';
+      const expectedPanel = theme.theme === 'theme-light' || theme.theme === 'theme-brand' ? '4, 120, 87' : '16, 185, 129';
+      expect(theme.louverShape).toContain(expectedLouver);
+      expect(theme.louverMaterial).toContain(expectedLouver);
+      expect(theme.panelShape, JSON.stringify(theme)).toContain(expectedPanel);
+    }
+  });
+
+  test('предпросмотр canvas заливает выделения цветом выбранного инструмента и области', async ({ page }) => {
+    await openApp(page);
+    const colors = await page.evaluate(() => {
+      const source = document.createElement('canvas');
+      source.width = 100; source.height = 100;
+      const sourceContext = source.getContext('2d');
+      sourceContext.fillStyle = '#ffffff'; sourceContext.fillRect(0, 0, 100, 100);
+      img = source; img.src = 'synthetic-preview-source';
+      canvas.width = 100; canvas.height = 100; zones = []; fillVisualizationVisible = false; currentPageIndex = 0;
+      const sample = () => Array.from(ctx.getImageData(50, 50, 1, 1).data).slice(0, 3);
+      const rect = (material, tool = 'contour') => {
+        currentTool = tool; contourMaterialType = material; isDrawingRect = true; isDrawingPoly = false; isDrawingScissors = false;
+        startX = 10; startY = 10; currentX = 90; currentY = 90; redrawCanvas();
+        isDrawingRect = false; return sample();
+      };
+      const polygon = (material, tool = 'contour') => {
+        currentTool = tool; contourMaterialType = material; isDrawingRect = false; isDrawingPoly = true; isDrawingScissors = false;
+        polyPoints = [{ x: 10, y: 10 }, { x: 90, y: 10 }, { x: 90, y: 90 }, { x: 10, y: 90 }]; currentX = 10; currentY = 10; redrawCanvas();
+        isDrawingPoly = false; return sample();
+      };
+      const scissors = () => {
+        currentTool = 'intelligentScissors'; isDrawingRect = false; isDrawingPoly = false; isDrawingScissors = true;
+        scissorsPath = [{ x: 10, y: 10 }, { x: 90, y: 10 }, { x: 90, y: 90 }]; scissorsAnchors = scissorsPath.slice(); currentX = 10; currentY = 90; redrawCanvas();
+        return sample();
+      };
+      const storedScissors = () => {
+        isDrawingScissors = false; zones = [{ id: 'saved-scissors', type: 'custom', x: 20, y: 20, w: 60, h: 60, pg: 0, scissors: 1, needsManualGeometry: 1 }];
+        redrawCanvas(); return sample();
+      };
+      const manualGeometry = () => {
+        zones = [{ id: 'manual-geometry', type: 'custom', x: 20, y: 20, w: 60, h: 60, pg: 0, needsManualGeometry: 1 }];
+        redrawCanvas(); return sample();
+      };
+      return {
+        panelRect: rect('panel'), louverRect: rect('louver'), autoRect: rect('panel', 'autoContour'),
+        panelPolygon: polygon('panel'), louverPolygon: polygon('louver'), autoPolygon: polygon('panel', 'autoContour'),
+        scissors: scissors(), storedScissors: storedScissors(), manualGeometry: manualGeometry()
+      };
+    });
+    expect(colors.panelRect[1]).toBeLessThan(colors.panelPolygon[1]);
+    expect(colors.louverRect[2]).toBeGreaterThan(colors.panelRect[2]);
+    expect(colors.louverPolygon[2]).toBeGreaterThan(colors.panelPolygon[2]);
+    expect(colors.autoRect[0]).toBeGreaterThan(colors.panelRect[0]);
+    expect(colors.autoPolygon[0]).toBeGreaterThan(colors.panelPolygon[0]);
+    expect(colors.scissors[0]).toBeGreaterThan(colors.scissors[1]);
+    expect(colors.scissors[0]).toBeGreaterThan(colors.panelRect[0]);
+    expect(colors.storedScissors[0]).toBeGreaterThan(colors.storedScissors[1]);
+    expect(colors.manualGeometry[0]).toBeGreaterThan(colors.manualGeometry[1]);
+    expect(colors.manualGeometry[1]).toBeGreaterThan(colors.manualGeometry[2]);
+  });
+
   test('старые имена инструментов совместимы с единым Контуром', async ({ page }) => {
     await openApp(page);
     const result = await page.evaluate(() => {

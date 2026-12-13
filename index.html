@@ -131,10 +131,21 @@
         .floating-tools .tool-btn { width: 36px; height: 36px; border-radius: 7px; display: flex; flex-direction: column; gap: 3px; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; font-size: 8px; font-weight: 600; color: var(--text-main); cursor: pointer; white-space: nowrap; }
         .floating-tools #btnAutoContour { width: 54px; }
         .floating-tools #btnIntelligentScissors { width: 62px; }
-        .floating-tools #btnContour { width: 54px; }
+        .floating-tools #btnContour { width: 72px; height: 42px; background: linear-gradient(90deg, #14532d 0 50%, #3b82f6 50% 100%); color: #fff; }
+        .floating-tools #btnContour > span { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95); }
+        .floating-tools #btnContour #contourModeIndicator { font-size: 7px; line-height: 1; color: #fff; }
+        .floating-tools #btnAutoContour { color: #f59e0b; }
+        .floating-tools #btnIntelligentScissors { color: #ef4444; }
         .floating-tools #btnFillAnalysis { width: 62px; }
         .floating-tools .tool-btn:hover { background: var(--bg-input); }
         .floating-tools .tool-btn.active { background: var(--glow); border-color: var(--accent); color: var(--accent); }
+        .floating-tools #btnContour.active { background: linear-gradient(90deg, #14532d 0 50%, #3b82f6 50% 100%); border: 2px solid #fff; color: #fff; box-shadow: 0 0 0 2px #111827; }
+        .floating-tools #btnAutoContour.active { background: rgba(245, 158, 11, 0.2); border-color: #f59e0b; color: #fbbf24; }
+        .floating-tools #btnIntelligentScissors.active { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #f87171; }
+        .theme-light .floating-tools #btnAutoContour, .theme-brand .floating-tools #btnAutoContour,
+        .theme-light .floating-tools #btnAutoContour.active, .theme-brand .floating-tools #btnAutoContour.active { color: #92400e; }
+        .theme-light .floating-tools #btnIntelligentScissors, .theme-brand .floating-tools #btnIntelligentScissors,
+        .theme-light .floating-tools #btnIntelligentScissors.active, .theme-brand .floating-tools #btnIntelligentScissors.active { color: #b91c1c; }
         .floating-tools .tool-btn i { font-size: 15px; }
         .fill-analysis-legend { width: min(300px, calc(100vw - 40px)); display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 9px; background: rgba(15, 20, 18, 0.94); color: var(--text-main); box-shadow: 0 5px 20px var(--shadow); backdrop-filter: blur(10px); font-size: 11px; line-height: 1.4; }
         .theme-light .fill-analysis-legend, .theme-brand .fill-analysis-legend { background: rgba(255, 255, 255, 0.96); }
@@ -152,7 +163,11 @@
         .floating-contour-settings label { font-size: 10px; color: var(--text-muted); }
         .contour-choice-row { display: flex; gap: 5px; }
         .contour-choice { flex: 1; border: 1px solid var(--border); background: var(--bg-input); color: var(--text-main); border-radius: 6px; padding: 6px 5px; font-size: 11px; cursor: pointer; }
-        .contour-choice:hover, .contour-choice.active { border-color: var(--accent); color: var(--accent); background: var(--glow); }
+        .contour-choice:hover { border-color: var(--accent); }
+        .floating-contour-settings[data-material="panel"] .contour-choice.active { border-color: #10b981; color: #10b981; background: rgba(16, 185, 129, 0.14); }
+        .floating-contour-settings[data-material="louver"] .contour-choice.active { border-color: #3b82f6; color: #3b82f6; background: rgba(59, 130, 246, 0.14); }
+        .theme-light .floating-contour-settings[data-material="panel"] .contour-choice.active, .theme-brand .floating-contour-settings[data-material="panel"] .contour-choice.active { border-color: #047857; color: #047857; background: rgba(16, 185, 129, 0.1); }
+        .theme-light .floating-contour-settings[data-material="louver"] .contour-choice.active, .theme-brand .floating-contour-settings[data-material="louver"] .contour-choice.active { border-color: #1d4ed8; color: #1d4ed8; background: rgba(59, 130, 246, 0.1); }
         canvas { max-width: 100%; max-height: 100%; object-fit: contain; cursor: crosshair; box-shadow: 0 0 40px var(--shadow); touch-action: none; user-select: none; transform-origin: center center; border-radius: 4px; }
         .empty-state { position: absolute; text-align: center; color: var(--text-muted); pointer-events: none; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--bg-panel); padding: 20px 40px; border-radius: 12px; border: 1px dashed var(--border); }
         .zoom-controls { position: absolute; bottom: 20px; right: 20px; background: rgba(15, 20, 18, 0.85); border: 1px solid var(--border); padding: 10px 15px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 20; box-shadow: 0 5px 20px var(--shadow); backdrop-filter: blur(10px); cursor: grab; touch-action: none; user-select: none; }
@@ -501,7 +516,7 @@
                     <div class="floating-tools">
                         <button type="button" class="tool-panel-scale-toggle" id="toolPanelScaleToggle" onclick="toggleToolPanelScaleControl()" aria-expanded="false" aria-controls="toolPanelScaleControl" aria-label="Показать масштаб панели" title="Показать масштаб панели">▾</button>
                         <div class="tool-btn" id="btnAutoContour" role="button" tabindex="0" aria-pressed="false" onclick="setTool('autoContour')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('autoContour')}" title="Автоконтур — приблизительно обведите сложную область"><i class="fas fa-wand-magic-sparkles"></i><span>Автоконтур</span></div>
-                        <div class="tool-btn" id="btnContour" role="button" tabindex="0" aria-pressed="false" onclick="setTool('contour'); toggleContourSettings()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('contour'); toggleContourSettings()}" title="Контур — прямоугольник или многоугольник для панели или лувера"><i class="fas fa-draw-polygon"></i><span>Контур</span></div>
+                        <div class="tool-btn" id="btnContour" data-shape="rect" data-material="panel" role="button" tabindex="0" aria-pressed="false" onclick="setTool('contour'); toggleContourSettings()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('contour'); toggleContourSettings()}" title="Контур — прямоугольник, панель"><i class="fas fa-vector-square"></i><span>Контур</span><span id="contourModeIndicator" aria-hidden="true">▭ Панель</span></div>
                         <div class="tool-btn" id="btnIntelligentScissors" role="button" tabindex="0" aria-pressed="false" onclick="setTool('intelligentScissors')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('intelligentScissors')}" title="Intelligent Scissors — точное уточнение контура по границам изображения"><i class="fas fa-scissors"></i><span>Точные ножницы</span></div>
                         <div class="tool-btn" id="btnMove" role="button" tabindex="0" aria-pressed="false" onclick="setTool('move')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setTool('move')}" title="Сдвиг"><i class="fas fa-hand-paper"></i><span>Сдвиг</span></div>
                         <button type="button" class="tool-btn" id="btnFillAnalysis" aria-pressed="false" onclick="toggleFillVisualization()" title="Показать цвет и фактуру внутри найденных областей"><i class="fas fa-eye"></i><span>Анализ</span></button>
@@ -2506,6 +2521,18 @@
         document.getElementById('contourShapePolygon')?.classList.toggle('active', contourShape === 'polygon');
         document.getElementById('contourMaterialPanel')?.classList.toggle('active', contourMaterialType === 'panel');
         document.getElementById('contourMaterialLouver')?.classList.toggle('active', contourMaterialType === 'louver');
+        const indicator = document.getElementById('contourModeIndicator');
+        const button = document.getElementById('btnContour');
+        const settings = document.getElementById('contourSettings');
+        const shapeLabel = contourShape === 'rect' ? 'Прямоуг.' : 'Многоуг.';
+        const materialLabel = contourMaterialType === 'panel' ? 'Панель' : 'Лувер';
+        if (indicator) indicator.textContent = `${contourShape === 'rect' ? '▭' : '⬡'} ${materialLabel}`;
+        if (settings) settings.dataset.material = contourMaterialType;
+        if (button) {
+            button.dataset.shape = contourShape;
+            button.dataset.material = contourMaterialType;
+            button.title = `Контур — ${shapeLabel}, ${materialLabel.toLowerCase()}`;
+        }
     }
     function toggleContourSettings() {
         const panel = document.getElementById('contourSettings');
@@ -3784,12 +3811,17 @@
             if (z.id === hoveredZoneId) {
                 ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 6;
                 ctx.fillStyle = 'rgba(239, 68, 68, 0.4)';
+            } else if (z.scissors) {
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = Math.max(3, canvasWidth / 400);
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
             } else {
                 ctx.strokeStyle = z.needsManualGeometry ? '#f59e0b' : (z.type === 'panel' ? accentColor : (z.type === 'louver' ? '#3b82f6' : accentColor));
                 ctx.lineWidth = Math.max(3, canvasWidth / 400);
                 ctx.setLineDash(z.needsManualGeometry ? [12, 8] : []);
                 ctx.fillStyle = z.needsManualGeometry ? 'rgba(245, 158, 11, 0.12)' : (z.type === 'panel' ? glowColor : 'rgba(59, 130, 246, 0.2)');
             }
+            ctx.setLineDash(z.needsManualGeometry && !z.scissors && z.id !== hoveredZoneId ? [12, 8] : []);
             ctx.stroke(); ctx.fill(); ctx.setLineDash([]);
             const badgeText = (idx + 1).toString();
             ctx.font = `bold ${Math.max(14, canvasWidth / 60)}px Inter`;
@@ -3825,20 +3857,26 @@
             }
         });
         if (isDrawingRect) {
-            ctx.strokeStyle = textColor; ctx.setLineDash([5, 5]);
+            const rectColor = currentTool === 'autoContour' ? '#f59e0b' : (contourMaterialType === 'louver' ? '#3b82f6' : '#14532d');
+            const rectFill = currentTool === 'autoContour' ? 'rgba(245, 158, 11, 0.2)' : (contourMaterialType === 'louver' ? 'rgba(59, 130, 246, 0.2)' : 'rgba(20, 83, 45, 0.22)');
+            ctx.fillStyle = rectFill;
+            ctx.fillRect(startX, startY, currentX - startX, currentY - startY);
+            ctx.strokeStyle = rectColor; ctx.lineWidth = 4; ctx.setLineDash([5, 5]);
             ctx.strokeRect(startX, startY, currentX - startX, currentY - startY);
             ctx.setLineDash([]);
         }
         if (isDrawingPoly && polyPoints.length > 0) {
+            const polygonColor = currentTool === 'autoContour' ? '#f59e0b' : (contourMaterialType === 'louver' ? '#3b82f6' : '#10b981');
+            const polygonFill = currentTool === 'autoContour' ? 'rgba(245, 158, 11, 0.22)' : (contourMaterialType === 'louver' ? 'rgba(59, 130, 246, 0.24)' : 'rgba(16, 185, 129, 0.25)');
             ctx.beginPath();
             ctx.moveTo(polyPoints[0].x, polyPoints[0].y);
             for (let i = 1; i < polyPoints.length; i++) ctx.lineTo(polyPoints[i].x, polyPoints[i].y);
             ctx.lineTo(currentX, currentY);
-            if (polyPoints.length >= 2) { ctx.fillStyle = 'rgba(16, 185, 129, 0.25)'; ctx.fill(); }
-            ctx.strokeStyle = '#10b981'; ctx.lineWidth = 4; ctx.stroke();
+            if (polyPoints.length >= 2) { ctx.fillStyle = polygonFill; ctx.fill(); }
+            ctx.strokeStyle = polygonColor; ctx.lineWidth = 4; ctx.stroke();
             polyPoints.forEach((p, i) => {
                 ctx.beginPath(); ctx.arc(p.x, p.y, i === 0 ? 10 : 5, 0, Math.PI * 2);
-                ctx.fillStyle = i === 0 ? accentColor : '#10b981'; ctx.fill();
+                ctx.fillStyle = i === 0 ? polygonColor : polygonColor; ctx.fill();
                 if (i === 0) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); }
             });
         }
@@ -3847,10 +3885,11 @@
             ctx.moveTo(scissorsPath[0].x, scissorsPath[0].y);
             scissorsPath.slice(1).forEach(p => ctx.lineTo(p.x, p.y));
             if (scissorsAnchors.length > 0) ctx.lineTo(currentX, currentY);
-            ctx.strokeStyle = '#f97316'; ctx.lineWidth = Math.max(3, canvasWidth / 450); ctx.setLineDash([10, 6]); ctx.stroke(); ctx.setLineDash([]);
+            if (scissorsAnchors.length >= 2) { ctx.closePath(); ctx.fillStyle = 'rgba(239, 68, 68, 0.22)'; ctx.fill(); }
+            ctx.strokeStyle = '#ef4444'; ctx.lineWidth = Math.max(3, canvasWidth / 450); ctx.setLineDash([10, 6]); ctx.stroke(); ctx.setLineDash([]);
             scissorsAnchors.forEach((p, i) => {
                 ctx.beginPath(); ctx.arc(p.x, p.y, i === 0 ? 11 : 7, 0, Math.PI * 2);
-                ctx.fillStyle = i === 0 ? '#ef4444' : '#f97316'; ctx.fill();
+                ctx.fillStyle = '#ef4444'; ctx.fill();
                 ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
             });
         }
