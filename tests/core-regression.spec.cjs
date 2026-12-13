@@ -15,6 +15,30 @@ test.describe('Регрессии состояния проекта', () => {
     expect(waste).toBe(0);
   });
 
+  test('клавиша Delete удаляет подсвеченную область, но не срабатывает в поле ввода', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      zones = [{ id: 'delete-key-zone', type: 'panel', x: 10, y: 10, w: 100, h: 100, realWidth: 1000, realHeight: 2000, qty: 1, pg: 0 }];
+      hoveredZoneId = 'delete-key-zone';
+      renderList();
+    });
+
+    await page.keyboard.press('Delete');
+    await expect.poll(() => page.evaluate(() => zones.length)).toBe(0);
+
+    await page.evaluate(() => {
+      zones = [{ id: 'delete-key-zone-2', type: 'panel', x: 10, y: 10, w: 100, h: 100, realWidth: 1000, realHeight: 2000, qty: 1, pg: 0 }];
+      hoveredZoneId = 'delete-key-zone-2';
+      renderList();
+      const input = document.createElement('input');
+      input.id = 'delete-key-typing-guard';
+      document.body.appendChild(input);
+      input.focus();
+    });
+    await page.keyboard.press('Delete');
+    await expect.poll(() => page.evaluate(() => zones.length)).toBe(1);
+  });
+
   test('ширина левой панели и высота правых областей меняются и сохраняются после перезагрузки', async ({ page }) => {
     await openApp(page);
     const sidebarResizer = page.locator('#sidebarResizer');
@@ -160,10 +184,56 @@ test.describe('Регрессии состояния проекта', () => {
         { type: 'panel', panelArt: 'K01-127X', realWidth: 600, realHeight: 800, qty: 1, pg: 1 }
       ];
       calculate();
-      const row = Array.from(document.querySelectorAll('#invoiceBody tr')).find(item => item.cells[1]?.textContent.trim() === 'Профиль завершающий');
+      const row = Array.from(document.querySelectorAll('#invoiceBody tr')).find(item => item.cells[1]?.textContent.trim().startsWith('Профиль завершающий'));
       return row ? row.cells[2].textContent.trim() : null;
     });
     expect(result).toBe('2');
+  });
+
+  test('сохраняет цвет завершающего профиля для каждой страницы и разделяет строки по цветам', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      pages = [
+        { label: 1, finishProfile: { left: true, right: false, top: false, bottom: false, color: 'Чёрный' } },
+        { label: 2, finishProfile: { left: true, right: false, top: false, bottom: false, color: 'Золото' } }
+      ];
+      zones = [
+        { type: 'panel', panelArt: 'K01-127X', realWidth: 1000, realHeight: 3000, qty: 1, pg: 0 },
+        { type: 'panel', panelArt: 'K01-127X', realWidth: 1000, realHeight: 3000, qty: 1, pg: 1 }
+      ];
+      currentPageIndex = 0;
+      syncFinishProfileInputsForPage(0);
+      const firstColor = document.getElementById('finishProfileColor').value;
+      currentPageIndex = 1;
+      syncFinishProfileInputsForPage(1);
+      const secondColor = document.getElementById('finishProfileColor').value;
+      calculate();
+      const rows = Array.from(document.querySelectorAll('#invoiceBody tr'))
+        .filter(row => row.cells[1]?.textContent.trim().startsWith('Профиль завершающий'))
+        .map(row => ({ name: row.cells[1].textContent.trim(), qty: row.cells[2].textContent.trim() }));
+      return { firstColor, secondColor, rows };
+    });
+    expect(result.firstColor).toBe('Чёрный');
+    expect(result.secondColor).toBe('Золото');
+    expect(result.rows).toEqual([
+      { name: 'Профиль завершающий — цвет: Чёрный', qty: '1' },
+      { name: 'Профиль завершающий — цвет: Золото', qty: '1' }
+    ]);
+  });
+
+  test('выбор цвета завершающего профиля сохраняется и отображается в смете', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      pages = [{ label: 1, finishProfile: { left: true, right: false, top: false, bottom: false } }];
+      zones = [{ type: 'panel', panelArt: 'K01-127X', realWidth: 1000, realHeight: 3000, qty: 1, pg: 0 }];
+      currentPageIndex = 0;
+      syncFinishProfileInputsForPage(0);
+      calculate();
+    });
+
+    await page.locator('#finishProfileColor').selectOption('Графит');
+    await expect.poll(() => page.evaluate(() => pages[0].finishProfile.color)).toBe('Графит');
+    await expect(page.locator('#invoiceBody tr').filter({ hasText: 'Профиль завершающий — цвет: Графит' })).toHaveCount(1);
   });
 
   test('добавляет Автоконтур первым инструментом и единую кнопку Контура', async ({ page }) => {

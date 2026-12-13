@@ -437,6 +437,16 @@
                             <label><input type="checkbox" id="finishProfileTop" checked> сверху</label>
                             <label><input type="checkbox" id="finishProfileBottom" checked> снизу</label>
                         </div>
+                        <label for="finishProfileColor" style="display:block; margin-top:8px;">Цвет профиля</label>
+                        <select id="finishProfileColor" style="width:100%;">
+                            <option value="">Не выбран</option>
+                            <option value="Чёрный">Чёрный</option>
+                            <option value="Серебро">Серебро</option>
+                            <option value="Графит">Графит</option>
+                            <option value="Шампань">Шампань</option>
+                            <option value="Золото">Золото</option>
+                            <option value="Розовое золото">Розовое золото</option>
+                        </select>
                     </div>
                     <div class="input-row">
                         <div class="input-group"><label>№ накладной</label><input type="text" id="invoiceNum" value="4967"></div>
@@ -2325,6 +2335,10 @@
             }
             const tg = e.target;
             const typing = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || tg.isContentEditable);
+            if (e.key === 'Delete' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && document.getElementById('editorView').style.display === 'flex' && !isDrawingRect && !isDrawingPoly && !isDrawingScissors) {
+                const zoneIndex = zones.findIndex(z => z.id === hoveredZoneId && isZoneOnCurrentPage(z));
+                if (zoneIndex >= 0) { e.preventDefault(); deleteZone(zoneIndex); }
+            }
             if ((e.ctrlKey || e.metaKey) && !typing && document.getElementById('editorView').style.display === 'flex') {
                 if (e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); undo(); }
                 else if (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey)) { e.preventDefault(); redo(); }
@@ -2381,7 +2395,7 @@
             calculate();
             scheduleSave();
         });
-        ['finishProfileLeft', 'finishProfileRight', 'finishProfileTop', 'finishProfileBottom'].forEach(id => {
+        ['finishProfileLeft', 'finishProfileRight', 'finishProfileTop', 'finishProfileBottom', 'finishProfileColor'].forEach(id => {
             document.getElementById(id).addEventListener('change', () => {
                 saveCurrentPageFinishProfile();
                 calculate();
@@ -2754,14 +2768,16 @@
     /* ============ СТРАНИЦЫ (ПОСТРАНИЧНЫЙ ПРОСМОТР) ============ */
     function pageKey(projectId, i) { return 'page_' + projectId + '_' + i; }
     function zonePageIndex(z) { const p = parseInt(z && z.pg); return Number.isFinite(p) && p >= 0 ? p : 0; }
-    function defaultFinishProfile() { return { left: false, right: false, top: true, bottom: true }; }
+    const FINISH_PROFILE_COLORS = ['Чёрный', 'Серебро', 'Графит', 'Шампань', 'Золото', 'Розовое золото'];
+    function defaultFinishProfile() { return { left: false, right: false, top: true, bottom: true, color: '' }; }
     function normalizeFinishProfile(value) {
         const defaults = defaultFinishProfile();
         return {
             left: value && value.left !== undefined ? !!value.left : defaults.left,
             right: value && value.right !== undefined ? !!value.right : defaults.right,
             top: value && value.top !== undefined ? !!value.top : defaults.top,
-            bottom: value && value.bottom !== undefined ? !!value.bottom : defaults.bottom
+            bottom: value && value.bottom !== undefined ? !!value.bottom : defaults.bottom,
+            color: value && FINISH_PROFILE_COLORS.includes(value.color) ? value.color : defaults.color
         };
     }
     function readFinishProfileInputs() {
@@ -2769,7 +2785,8 @@
             left: !!document.getElementById('finishProfileLeft')?.checked,
             right: !!document.getElementById('finishProfileRight')?.checked,
             top: !!document.getElementById('finishProfileTop')?.checked,
-            bottom: !!document.getElementById('finishProfileBottom')?.checked
+            bottom: !!document.getElementById('finishProfileBottom')?.checked,
+            color: document.getElementById('finishProfileColor')?.value || ''
         };
     }
     function getPageFinishProfile(pageIndex = currentPageIndex) {
@@ -2792,6 +2809,8 @@
             const input = document.getElementById(id);
             if (input) input.checked = checked;
         });
+        const colorInput = document.getElementById('finishProfileColor');
+        if (colorInput) colorInput.value = profile.color;
         const label = document.getElementById('finishProfilePageLabel');
         if (label) label.textContent = String(pageIndex + 1);
     }
@@ -4492,7 +4511,7 @@
         }
     }
 
-    function finishProfileLengthMm() {
+    function finishProfileLengthsByColor() {
         const byPage = new Map();
         zones.forEach(zone => {
             const width = parseFloat(zone.realWidth) || 0;
@@ -4505,15 +4524,20 @@
             total.width += width * qty;
             total.height += height * qty;
         });
-        let length = 0;
+        const byColor = new Map();
         byPage.forEach((total, pageIndex) => {
             const profile = getPageFinishProfile(pageIndex);
+            let length = 0;
             if (profile.left) length += total.height;
             if (profile.right) length += total.height;
             if (profile.top) length += total.width;
             if (profile.bottom) length += total.width;
+            if (length > 0) byColor.set(profile.color, (byColor.get(profile.color) || 0) + length);
         });
-        return length;
+        return byColor;
+    }
+    function finishProfileLengthMm() {
+        return Array.from(finishProfileLengthsByColor().values()).reduce((sum, length) => sum + length, 0);
     }
     function calculate() {
         const c = computeCounts();
@@ -4523,7 +4547,8 @@
         // Поэтому стеновые профили и плинтусы, зависящие от wallW/wallH,
         // не добавляются автоматически. В расчёт попадают только зоны.
         const connectPieces = 0;
-        const finishPieces = Math.ceil(finishProfileLengthMm() / 3000);
+        const finishProfileRows = Array.from(finishProfileLengthsByColor(), ([color, length]) => ({ color, qty: Math.ceil(length / 3000) })).filter(row => row.qty > 0);
+        const finishPieces = finishProfileRows.reduce((sum, row) => sum + row.qty, 0);
         const lightConnectPieces = 0;
         const lightSkirtingPieces = 0;
         const gluePieces = Math.ceil(totalAreaSqM / 1.5);
@@ -4587,7 +4612,6 @@
             html += groupRow("Комплектующие и расходники");
             const comp = [
                 { name: catalog.profiles.connect.name, qty: connectPieces, unit: 'хл', key: 'connectProfile' },
-                { name: catalog.profiles.finish.name, qty: finishPieces, unit: 'хл', key: 'finishProfile' },
                 { name: catalog.profiles.lightConnect.name, qty: lightConnectPieces, unit: 'хл', key: 'lightConnectProfile' },
                 { name: catalog.profiles.lightSkirting.name, qty: lightSkirtingPieces, unit: 'хл', key: 'lightSkirting' },
                 { name: catalog.profiles.glue.name, qty: gluePieces, unit: 'шт', key: 'glue' }
@@ -4601,6 +4625,19 @@
                     <td style="text-align:center;">${row.qty}</td>
                     <td style="text-align:center;">${row.unit}</td>
                     <td style="text-align:right;"><input type="number" class="table-input-price calc-base-price" data-qty="${row.qty}" value="${price}" onchange="updatePrice('${row.key}', this.value)"></td>
+                    <td class="total-cell">${(row.qty * price).toLocaleString('ru-RU')}</td>
+                    <td></td>
+                </tr>`;
+            });
+            finishProfileRows.forEach(row => {
+                const price = currentPrices.finishProfile;
+                const colorLabel = row.color || 'не выбран';
+                html += `<tr>
+                    <td style="color:var(--text-muted); text-align:center;">${rowNum++}</td>
+                    <td>${esc(catalog.profiles.finish.name)} — цвет: ${esc(colorLabel)}</td>
+                    <td style="text-align:center;">${row.qty}</td>
+                    <td style="text-align:center;">хл</td>
+                    <td style="text-align:right;"><input type="number" class="table-input-price calc-base-price" data-qty="${row.qty}" value="${price}" onchange="updatePrice('finishProfile', this.value)"></td>
                     <td class="total-cell">${(row.qty * price).toLocaleString('ru-RU')}</td>
                     <td></td>
                 </tr>`;
