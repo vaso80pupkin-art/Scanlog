@@ -2814,6 +2814,43 @@
         const label = document.getElementById('finishProfilePageLabel');
         if (label) label.textContent = String(pageIndex + 1);
     }
+    function readFinishProfileColorFromStamp(pageIndex = currentPageIndex) {
+        const page = pages[pageIndex];
+        if (!page) return '';
+        const texts = Array.isArray(page.texts) ? page.texts : (pageIndex === currentPageIndex ? pdfTexts : []);
+        const width = toNum(page.w) || (pageIndex === currentPageIndex ? (img.width || canvas.width) : 0);
+        const height = toNum(page.h) || (pageIndex === currentPageIndex ? (img.height || canvas.height) : 0);
+        const profileLine = stampTextLines(texts, width, height, false)
+            .map(line => line.text.match(/Профиль\s*:\s*(.+)/i))
+            .find(match => match && match[1].trim());
+        if (!profileLine) return '';
+        const value = profileLine[1].toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
+        const has = pattern => new RegExp(`(^|[^а-я])${pattern}(?=$|[^а-я])`, 'i').test(value);
+        const matches = [];
+        if (has('розовое\\s+золото')) matches.push('Розовое золото');
+        else if (has('золото')) matches.push('Золото');
+        if (has('черный')) matches.push('Чёрный');
+        if (has('серебро')) matches.push('Серебро');
+        if (has('графит')) matches.push('Графит');
+        if (has('шампань') || has('шампунь')) matches.push('Шампань');
+        return matches.length === 1 ? matches[0] : '';
+    }
+    function applyFinishProfileColorFromStamp(pageIndex = currentPageIndex) {
+        const page = pages[pageIndex];
+        if (!page) return false;
+        const profile = normalizeFinishProfile(page.finishProfile);
+        if (profile.color) return false;
+        const detectedColor = readFinishProfileColorFromStamp(pageIndex);
+        if (!detectedColor) return false;
+        page.finishProfile = { ...profile, color: detectedColor };
+        if (pageIndex === currentPageIndex) {
+            const colorInput = document.getElementById('finishProfileColor');
+            if (colorInput) colorInput.value = detectedColor;
+            calculate();
+            scheduleSave();
+        }
+        return true;
+    }
     function getPageWallDimensions(pageIndex = currentPageIndex) {
         const fallbackWidth = parseFloat(document.getElementById('wallW')?.value) || 3000;
         const fallbackHeight = parseFloat(document.getElementById('wallH')?.value) || 2800;
@@ -2985,6 +3022,8 @@
                 if (renderRequestId !== pageRenderRequestId) { resolve(); return; }
                 canvas.width = img.width; canvas.height = img.height;
                 p.w = img.width; p.h = img.height;
+                applyFinishProfileColorFromStamp(currentPageIndex);
+                syncFinishProfileInputsForPage(currentPageIndex);
                 document.getElementById('emptyState').style.display = 'none';
                 canvas.style.display = 'block';
                 setDefaultLoadZoom();
@@ -5060,14 +5099,13 @@
         }
         return materials[Math.min(index, materials.length - 1)];
     }
-    function stampTextLines() {
-        const tx = pdfTexts.filter(t => !t.ocr).filter(t => String(t.s || '').trim());
+    function stampTextLines(texts = pdfTexts, W = img.width || canvas.width || 0, H = img.height || canvas.height || 0, allowFallback = true) {
+        const tx = texts.filter(t => !t.ocr).filter(t => String(t.s || '').trim());
         if (!tx.length) return [];
-        const W = img.width || canvas.width || 0, H = img.height || canvas.height || 0;
         const lowerLeft = W > 0 && H > 0
             ? tx.filter(t => Number(t.x) <= W * 0.55 && Number(t.y) >= H * 0.45)
             : [];
-        const source = lowerLeft.length ? lowerLeft : tx;
+        const source = lowerLeft.length ? lowerLeft : (allowFallback ? tx : []);
         const sorted = source.slice().sort((a, b) => a.y - b.y || a.x - b.x);
         const lines = [];
         sorted.forEach(item => {

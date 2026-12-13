@@ -236,6 +236,35 @@ test.describe('Регрессии состояния проекта', () => {
     await expect(page.locator('#invoiceBody tr').filter({ hasText: 'Профиль завершающий — цвет: Графит' })).toHaveCount(1);
   });
 
+  test('подставляет цвет из строки «Профиль» в левом нижнем углу, исправляет «шампунь» и не затирает ручной выбор', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(async () => {
+      const source = document.createElement('canvas');
+      source.width = 400; source.height = 300;
+      const dataUrl = source.toDataURL('image/png');
+      const stamp = (value, x = 12, y = 270) => [
+        { s: 'Профиль:', x, y, w: 60, h: 16 },
+        { s: value, x: x + 65, y, w: 100, h: 16 }
+      ];
+      pages = [
+        { label: 1, dataUrl, w: 400, h: 300, texts: stamp('шампунь'), finishProfile: defaultFinishProfile() },
+        { label: 2, dataUrl, w: 400, h: 300, texts: stamp('Золото'), finishProfile: { ...defaultFinishProfile(), color: 'Серебро' } },
+        { label: 3, dataUrl, w: 400, h: 300, texts: stamp('Золото', 250), finishProfile: defaultFinishProfile() }
+      ];
+      currentPageIndex = 0;
+      await showPage(0);
+      const first = { stored: pages[0].finishProfile.color, input: document.getElementById('finishProfileColor').value };
+      await showPage(1);
+      const manual = { stored: pages[1].finishProfile.color, input: document.getElementById('finishProfileColor').value };
+      await showPage(2);
+      const outsideStamp = { stored: pages[2].finishProfile.color, input: document.getElementById('finishProfileColor').value };
+      return { first, manual, outsideStamp };
+    });
+    expect(result.first).toEqual({ stored: 'Шампань', input: 'Шампань' });
+    expect(result.manual).toEqual({ stored: 'Серебро', input: 'Серебро' });
+    expect(result.outsideStamp).toEqual({ stored: '', input: '' });
+  });
+
   test('добавляет Автоконтур первым инструментом и единую кнопку Контура', async ({ page }) => {
     await openApp(page);
     const tools = page.locator('.floating-tools .tool-btn');
