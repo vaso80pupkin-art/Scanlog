@@ -320,6 +320,24 @@ test.describe('Регрессии состояния проекта', () => {
     expect(result.oldRight).toBe(280);
   });
 
+  test('поля ширины и высоты зоны расширяются по введённому размеру', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      pages = [{ label: 1 }];
+      currentPageIndex = 0;
+      zones = [{ id: 'dimensions-zone', type: 'panel', panelArt: 'K01-53N', x: 10, y: 10, w: 100, h: 100, realWidth: 9, realHeight: 12345, pg: 0 }];
+      renderList();
+      const inputs = document.querySelectorAll('.dim-input');
+      const before = Array.from(inputs).map(input => parseFloat(input.style.width));
+      inputs[0].value = '123456';
+      fitDimensionInput(inputs[0]);
+      return { before, after: parseFloat(inputs[0].style.width), short: dimensionInputWidth(9), long: dimensionInputWidth(12345) };
+    });
+    expect(result.before[0]).toBe(result.short);
+    expect(result.before[1]).toBe(result.long);
+    expect(result.after).toBeGreaterThan(result.before[0]);
+  });
+
   test('ручка зоны изменяет её размер, а не создаёт новую область', async ({ page }) => {
     await openApp(page);
     const result = await page.evaluate(() => {
