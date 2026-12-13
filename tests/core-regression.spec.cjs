@@ -331,11 +331,24 @@ test.describe('Регрессии состояния проекта', () => {
       const before = Array.from(inputs).map(input => parseFloat(input.style.width));
       inputs[0].value = '123456';
       fitDimensionInput(inputs[0]);
-      return { before, after: parseFloat(inputs[0].style.width), short: dimensionInputWidth(9), long: dimensionInputWidth(12345) };
+      return {
+        before,
+        after: parseFloat(inputs[0].style.width),
+        short: dimensionInputWidth(9),
+        long: dimensionInputWidth(12345),
+        changed: dimensionInputWidth(123456),
+        actual: Array.from(inputs).map(input => ({
+          rectWidth: input.getBoundingClientRect().width,
+          computedWidth: getComputedStyle(input).width,
+          value: input.value
+        }))
+      };
     });
     expect(result.before[0]).toBe(result.short);
     expect(result.before[1]).toBe(result.long);
     expect(result.after).toBeGreaterThan(result.before[0]);
+    expect(result.actual[0].rectWidth).toBe(result.changed);
+    expect(result.actual[1].rectWidth).toBe(result.long);
   });
 
   test('ручка зоны изменяет её размер, а не создаёт новую область', async ({ page }) => {

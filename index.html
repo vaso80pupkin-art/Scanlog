@@ -89,7 +89,7 @@
         .badge-panel { background: var(--glow); color: var(--accent); }
         .zone-article { color: var(--text-main); font-size: 11px; font-weight: 700; overflow-wrap: anywhere; }
         .zone-dimensions { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
-        .dim-input { width: 44px; min-width: 44px; max-width: 100%; flex: 0 0 auto; box-sizing: border-box; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); text-align: center; padding: 4px; border-radius: 4px; font-size: 16px; }
+        .dim-input { width: 44px; min-width: 44px; max-width: none; flex: 0 0 auto; box-sizing: border-box; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); text-align: center; padding: 4px; border-radius: 4px; font-size: 16px; }
         .zone-material-select { width: 100%; max-width: 230px; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); border-radius: 4px; padding: 3px 4px; font-size: 11px; }
         .zone-material-picker { width: 100%; max-width: 230px; margin-bottom: 4px; }
         .zone-material-picker .searchable-select-trigger { padding: 3px 6px; min-height: 24px; border-radius: 4px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3970,7 +3970,7 @@
     function changeQty(i, v) { pushHistory(); zones[i].qty = Math.max(1, parseInt(v) || 1); calculate(); scheduleSave(); }
     function dimensionInputWidth(value) {
         const text = String(value ?? '').trim();
-        return Math.max(44, 18 + Math.max(1, text.length) * 9);
+        return Math.max(44, 26 + Math.max(1, text.length) * 10);
     }
     function fitDimensionInput(input) {
         if (input) input.style.width = dimensionInputWidth(input.value) + 'px';
