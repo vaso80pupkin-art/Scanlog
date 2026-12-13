@@ -255,7 +255,7 @@ test.describe('Регрессии состояния проекта', () => {
     expect(result.polygonLouver).toMatchObject({ type: 'louver', isPoly: true, panelArt: null, louverArt: expect.any(String), needsManualGeometry: 1, dimensionSource: 'missing', modalMaterial: 'ЛУВЕР' });
   });
 
-  test('перекрывающийся контур создаёт независимую зону и не меняет старую', async ({ page }) => {
+  test('перекрывающийся контур не сохраняется и не меняет старую зону', async ({ page }) => {
     await openApp(page);
     const result = await page.evaluate(() => {
       pages = [{ label: 1 }];
@@ -298,10 +298,26 @@ test.describe('Регрессии состояния проекта', () => {
       };
     });
     expect(result.startedNewDrawing).toBe(true);
-    expect(result.count).toBe(2);
+    expect(result.count).toBe(1);
     expect(result.modalClosed).toBe(true);
     expect(result.old).toEqual({ panelArt: 'K01-53N', realWidth: 1300, realHeight: 2900, qty: 3, x: 100, y: 100, w: 180, h: 180 });
-    expect(result.newZone).toMatchObject({ x: 150, y: 150, w: 150, h: 150 });
+    expect(result.newZone).toBeUndefined();
+  });
+
+  test('новый прямоугольник останавливается у соседней зоны без нахлёста', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      pages = [{ label: 1 }];
+      currentPageIndex = 0;
+      zones = [{ id: 'old-zone', type: 'panel', x: 100, y: 100, w: 180, h: 180, pg: 0 }];
+      startX = 0; startY = 150;
+      const end = constrainRectEnd(500, 300);
+      const candidate = { x: 0, y: 150, w: end.x, h: end.y - 150, pg: 0 };
+      return { end, intersects: zoneIntersectsExisting(candidate), direct: polygonsHaveAreaIntersection(zonePolygon(candidate), zonePolygon(zones[0])), oldRight: 280 };
+    });
+    expect(result.end.x).toBe(100);
+    expect(result.intersects).toBe(false);
+    expect(result.oldRight).toBe(280);
   });
 
   test('ручка зоны изменяет её размер, а не создаёт новую область', async ({ page }) => {

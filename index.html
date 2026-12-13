@@ -3046,6 +3046,86 @@
         }
         return inside;
     }
+    function zonePolygon(z) {
+        if (z.isPoly && Array.isArray(z.points)) return z.points;
+        return [
+            { x: z.x, y: z.y }, { x: z.x + z.w, y: z.y },
+            { x: z.x + z.w, y: z.y + z.h }, { x: z.x, y: z.y + z.h }
+        ];
+    }
+    function orientation(a, b, c) {
+        return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    }
+    function properSegmentsCross(a, b, c, d) {
+        const abC = orientation(a, b, c), abD = orientation(a, b, d);
+        const cdA = orientation(c, d, a), cdB = orientation(c, d, b);
+        return ((abC > 0 && abD < 0) || (abC < 0 && abD > 0)) &&
+            ((cdA > 0 && cdB < 0) || (cdA < 0 && cdB > 0));
+    }
+    function polygonsHaveAreaIntersection(a, b) {
+        if (!a?.length || !b?.length) return false;
+        for (let i = 0; i < a.length; i++) {
+            const a1 = a[i], a2 = a[(i + 1) % a.length];
+            for (let j = 0; j < b.length; j++) {
+                if (properSegmentsCross(a1, a2, b[j], b[(j + 1) % b.length])) return true;
+            }
+        }
+        return isPointInPolygon(a[0], b) || isPointInPolygon(b[0], a);
+    }
+    function zoneIntersectsExisting(candidate, ignoreZone = null) {
+        const polygon = zonePolygon(candidate);
+        return zones.some(z => isZoneOnCurrentPage(z) && z !== ignoreZone && polygonsHaveAreaIntersection(polygon, zonePolygon(z)));
+    }
+    function nearestPointOnSegment(p, a, b) {
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const lengthSquared = dx * dx + dy * dy;
+        const t = lengthSquared ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared)) : 0;
+        return { x: a.x + dx * t, y: a.y + dy * t };
+    }
+    function constrainPointOutsideZones(point) {
+        let result = { x: point.x, y: point.y };
+        for (const z of zones) {
+            if (!isZoneOnCurrentPage(z)) continue;
+            const polygon = zonePolygon(z);
+            if (!isPointInPolygon(result, polygon)) continue;
+            let nearest = null, distance = Infinity;
+            for (let i = 0; i < polygon.length; i++) {
+                const candidate = nearestPointOnSegment(result, polygon[i], polygon[(i + 1) % polygon.length]);
+                const d = Math.hypot(candidate.x - result.x, candidate.y - result.y);
+                if (d < distance) { distance = d; nearest = candidate; }
+            }
+            if (nearest) {
+                const cx = polygon.reduce((sum, p) => sum + p.x, 0) / polygon.length;
+                const cy = polygon.reduce((sum, p) => sum + p.y, 0) / polygon.length;
+                let ox = nearest.x - cx, oy = nearest.y - cy;
+                const length = Math.hypot(ox, oy) || 1;
+                result = { x: nearest.x + ox / length * 2, y: nearest.y + oy / length * 2 };
+            }
+        }
+        return result;
+    }
+    function constrainRectEnd(x, y) {
+        let end = { x, y };
+        const horizontal = Math.abs(x - startX) >= Math.abs(y - startY);
+        for (let pass = 0; pass < 4; pass++) {
+            const candidate = {
+                x: Math.min(startX, end.x), y: Math.min(startY, end.y),
+                w: Math.abs(end.x - startX), h: Math.abs(end.y - startY)
+            };
+            const hit = zones.find(z => isZoneOnCurrentPage(z) && polygonsHaveAreaIntersection(zonePolygon(candidate), zonePolygon(z)));
+            if (!hit) break;
+            const polygon = zonePolygon(hit);
+            const minX = Math.min(...polygon.map(p => p.x)), maxX = Math.max(...polygon.map(p => p.x));
+            const minY = Math.min(...polygon.map(p => p.y)), maxY = Math.max(...polygon.map(p => p.y));
+            const dx = x >= startX ? minX - startX : maxX - startX;
+            const dy = y >= startY ? minY - startY : maxY - startY;
+            const canStopX = (startX <= minX && x > minX) || (startX >= maxX && x < maxX);
+            const canStopY = (startY <= minY && y > minY) || (startY >= maxY && y < maxY);
+            if ((horizontal && canStopX) || !canStopY) end.x = startX + dx;
+            else end.y = startY + dy;
+        }
+        return end;
+    }
     function scissorsPrepareImage() {
         const imageWidth = img.naturalWidth || img.width, imageHeight = img.naturalHeight || img.height;
         if (!(imageWidth > 0) || !(imageHeight > 0)) return null;
@@ -3122,6 +3202,11 @@
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         points.forEach(p => { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); });
         pendingZone = { id: 'z' + Date.now(), type: 'custom', x: minX, y: minY, w: maxX - minX, h: maxY - minY, realWidth: '', realHeight: '', isPoly: true, points, pg: currentPageIndex, panelArt: document.getElementById('panelType').value, louverArt: null, needsManualGeometry: 1, dimensionSource: 'missing', scissors: 1, contourConfidence: 1 };
+        if (zoneIntersectsExisting(pendingZone)) {
+            alert('Контур пересекает соседнюю область. Обведите его по границе без нахлёста.');
+            cancelZone();
+            return;
+        }
         showModal('', '', false);
     }
     function handleScissorsClick(pos) {
@@ -3207,9 +3292,9 @@
             canvas.style.cursor = 'grabbing';
             return;
         }
-        const pos = getPos(e);
+        let pos = getPos(e);
         if (currentTool === 'intelligentScissors') {
-            handleScissorsClick(pos);
+            handleScissorsClick(constrainPointOutsideZones(pos));
             return;
         }
         // Нажатие точно на ручку изменяет размер существующей зоны.
@@ -3227,6 +3312,7 @@
             }
         }
         const polygonMode = currentTool === 'autoContour' || (currentTool === 'contour' && contourShape === 'polygon');
+        if (polygonMode) pos = constrainPointOutsideZones(pos);
         if (!polygonMode) {
             isDrawingRect = true; startX = pos.x; startY = pos.y; currentX = startX; currentY = startY;
         } else {
@@ -3257,7 +3343,8 @@
             return;
         }
         const pos = getPos(e);
-        currentX = pos.x; currentY = pos.y;
+        const constrainedPos = isDrawingRect ? constrainRectEnd(pos.x, pos.y) : constrainPointOutsideZones(pos);
+        currentX = constrainedPos.x; currentY = constrainedPos.y;
         if (!isResizing && !isMovingZone && !isDrawingRect && !isDrawingPoly && currentTool !== 'move') {
             let cursor = 'crosshair';
             let hover = null;
@@ -3525,6 +3612,11 @@
             dimensionSource: requiresManualGeometry ? 'missing' : '',
             contourConfidence: isAutoContour ? contourConfidence : 1
         };
+        if (zoneIntersectsExisting(pendingZone)) {
+            alert('Контур пересекает соседнюю область. Обведите его по границе без нахлёста.');
+            cancelZone();
+            return;
+        }
         showModal(pendingZone.realWidth, pendingZone.realHeight, false);
     }
     function showModal(w, h, isEditing) {
@@ -3570,6 +3662,12 @@
         pendingZone.realHeight = rh;
         pendingZone.sizeManual = 1;
         pendingZone.dimensionSource = 'manual';
+        const editedZone = editingZoneId ? zones.find(z => z.id === editingZoneId) : null;
+        if (zoneIntersectsExisting(pendingZone, editedZone)) {
+            alert('Область пересекает соседнюю область. Изменение отменено.');
+            cancelZone();
+            return;
+        }
         pushHistory();
         if (editingZoneId) {
             const idx = zones.findIndex(z => z.id === editingZoneId);
