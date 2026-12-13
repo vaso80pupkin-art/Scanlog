@@ -172,6 +172,7 @@ test.describe('Регрессии состояния проекта', () => {
         isDrawingRect = true; startX = 10; startY = 20; currentX = 110; currentY = 220;
         handlePointerUp({ pointerId: 1 });
         const zone = { ...pendingZone };
+        zone.modalMaterial = document.getElementById('modalMaterialType').textContent;
         modalOverlay.style.display = 'none';
         return zone;
       };
@@ -183,6 +184,7 @@ test.describe('Регрессии состояния проекта', () => {
         polyPoints = [{ x: 10, y: 20 }, { x: 110, y: 20 }, { x: 110, y: 220 }, { x: 10, y: 220 }];
         finishPolygon();
         const zone = { ...pendingZone, points: pendingZone.points.map(point => ({ ...point })) };
+        zone.modalMaterial = document.getElementById('modalMaterialType').textContent;
         modalOverlay.style.display = 'none';
         return zone;
       };
@@ -193,10 +195,10 @@ test.describe('Регрессии состояния проекта', () => {
         polygonLouver: makePolygon('louver')
       };
     });
-    expect(result.rectPanel).toMatchObject({ type: 'panel', isPoly: false, panelArt: expect.any(String), louverArt: null });
-    expect(result.polygonPanel).toMatchObject({ type: 'panel', isPoly: true, panelArt: expect.any(String), louverArt: null });
-    expect(result.rectLouver).toMatchObject({ type: 'louver', isPoly: false, panelArt: null, louverArt: expect.any(String) });
-    expect(result.polygonLouver).toMatchObject({ type: 'louver', isPoly: true, panelArt: null, louverArt: expect.any(String), needsManualGeometry: 1, dimensionSource: 'missing' });
+    expect(result.rectPanel).toMatchObject({ type: 'panel', isPoly: false, panelArt: expect.any(String), louverArt: null, modalMaterial: 'ПАНЕЛЬ' });
+    expect(result.polygonPanel).toMatchObject({ type: 'panel', isPoly: true, panelArt: expect.any(String), louverArt: null, modalMaterial: 'ПАНЕЛЬ' });
+    expect(result.rectLouver).toMatchObject({ type: 'louver', isPoly: false, panelArt: null, louverArt: expect.any(String), modalMaterial: 'ЛУВЕР' });
+    expect(result.polygonLouver).toMatchObject({ type: 'louver', isPoly: true, panelArt: null, louverArt: expect.any(String), needsManualGeometry: 1, dimensionSource: 'missing', modalMaterial: 'ЛУВЕР' });
   });
 
   test('перекрывающийся контур создаёт независимую зону и не меняет старую', async ({ page }) => {

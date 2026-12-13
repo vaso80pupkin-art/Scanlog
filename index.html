@@ -184,6 +184,7 @@
         .dimension-inputs .dimension-input { flex: 1; min-width: 0; }
         .dimension-separator { color: var(--accent); font-size: 20px; font-weight: 700; line-height: 1; }
         .modal { position: absolute; bottom: 30px; right: 30px; background: var(--bg-panel); border: 1px solid var(--accent); border-radius: 12px; padding: 25px; width: 320px; box-shadow: 0 10px 50px var(--shadow); animation: slideUp 0.3s ease; }
+        .modal-material-type { color: var(--accent); margin-bottom: 8px; font-size: 14px; font-weight: 700; text-align: center; text-transform: uppercase; letter-spacing: 0.5px; }
         .modal h3 { color: var(--accent); margin-bottom: 15px; font-size: 16px; text-align: center; }
         .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
         .modal-actions button { flex: 1; padding: 12px; border-radius: 8px; font-weight: bold; cursor: pointer; border: none; font-size: 14px; }
@@ -551,6 +552,7 @@
                 <canvas id="canvas" style="display: none;"></canvas>
                 <div class="modal-overlay" id="modalOverlay">
                     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalOverlayTitle">
+                        <div id="modalMaterialType" class="modal-material-type">ПАНЕЛЬ</div>
                         <h3 id="modalOverlayTitle"><i class="fas fa-ruler-combined"></i> Размер детали (мм)</h3>
                         <div class="input-group dimension-inputs">
                             <input type="number" class="dimension-input" id="inputRealWidth" placeholder="1210" inputmode="numeric" aria-label="Ширина детали">
@@ -3403,6 +3405,11 @@
         showModal(pendingZone.realWidth, pendingZone.realHeight, false);
     }
     function showModal(w, h, isEditing) {
+        const materialType = document.getElementById('modalMaterialType');
+        if (materialType) {
+            materialType.textContent = pendingZone?.type === 'louver' ? 'ЛУВЕР' : 'ПАНЕЛЬ';
+            materialType.setAttribute('aria-label', pendingZone?.type === 'louver' ? 'Тип выделения: лувер' : 'Тип выделения: панель');
+        }
         document.getElementById('inputRealWidth').value = w || '';
         document.getElementById('inputRealHeight').value = h || '';
         document.getElementById('inputRealWidth').style.borderColor = '';
