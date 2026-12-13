@@ -613,6 +613,23 @@ test.describe('Регрессии состояния проекта', () => {
     expect(result.point).toEqual({ x: 100, y: 150 });
   });
 
+  test('соседний прямоугольник выравнивает нижний край в пределах 33 пикселей', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      canvas.width = 1000;
+      canvas.getBoundingClientRect = () => ({ width: 1000 });
+      pages = [{ label: 1 }];
+      currentPageIndex = 0;
+      zones = [{ id: 'left-zone', type: 'panel', x: 100, y: 100, w: 300, h: 300, pg: 0 }];
+      startX = 420; startY = 100;
+      const withinThreshold = constrainRectEnd(720, 428);
+      const beyondThreshold = constrainRectEnd(720, 440);
+      return { withinThreshold, beyondThreshold };
+    });
+    expect(result.withinThreshold).toEqual({ x: 720, y: 400 });
+    expect(result.beyondThreshold).toEqual({ x: 720, y: 440 });
+  });
+
   test('поля ширины и высоты зоны расширяются по введённому размеру', async ({ page }) => {
     await openApp(page);
     const result = await page.evaluate(() => {

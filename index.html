@@ -3366,6 +3366,11 @@
         const scale = rect && rect.width > 0 ? canvas.width / rect.width : 1;
         return 10 * scale;
     }
+    function zoneHorizontalSnapDistance() {
+        const rect = canvas?.getBoundingClientRect?.();
+        const scale = rect && rect.width > 0 ? canvas.width / rect.width : 1;
+        return 33 * scale;
+    }
     function snapPointToExistingBoundary(point) {
         let best = { point: { x: point.x, y: point.y }, distance: Infinity };
         const tolerance = zoneSnapDistance();
@@ -3382,6 +3387,7 @@
     }
     function snapRectEndToBoundaries(x, y) {
         const tolerance = zoneSnapDistance();
+        const horizontalTolerance = zoneHorizontalSnapDistance();
         let end = { x, y };
         const left = Math.min(startX, end.x), right = Math.max(startX, end.x);
         const top = Math.min(startY, end.y), bottom = Math.max(startY, end.y);
@@ -3392,10 +3398,17 @@
             const minY = Math.min(...polygon.map(p => p.y)), maxY = Math.max(...polygon.map(p => p.y));
             const verticalOverlap = Math.min(bottom, maxY) - Math.max(top, minY) > 0;
             const horizontalOverlap = Math.min(right, maxX) - Math.max(left, minX) > 0;
+            const horizontalGap = right < minX ? minX - right : (left > maxX ? left - maxX : 0);
+            const horizontallyAdjacent = horizontalOverlap || horizontalGap <= horizontalTolerance;
             if (verticalOverlap && startX <= minX && end.x < minX && minX - end.x <= tolerance) end.x = minX;
             if (verticalOverlap && startX >= maxX && end.x > maxX && end.x - maxX <= tolerance) end.x = maxX;
-            if (horizontalOverlap && startY <= minY && end.y < minY && minY - end.y <= tolerance) end.y = minY;
-            if (horizontalOverlap && startY >= maxY && end.y > maxY && end.y - maxY <= tolerance) end.y = maxY;
+            if (horizontallyAdjacent) {
+                const distanceToTop = Math.abs(end.y - minY);
+                const distanceToBottom = Math.abs(end.y - maxY);
+                if (Math.min(distanceToTop, distanceToBottom) <= horizontalTolerance) {
+                    end.y = distanceToTop <= distanceToBottom ? minY : maxY;
+                }
+            }
         }
         return end;
     }
