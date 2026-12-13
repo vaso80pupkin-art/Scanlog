@@ -3082,8 +3082,46 @@
         const t = lengthSquared ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared)) : 0;
         return { x: a.x + dx * t, y: a.y + dy * t };
     }
+    function zoneSnapDistance() {
+        const rect = canvas?.getBoundingClientRect?.();
+        const scale = rect && rect.width > 0 ? canvas.width / rect.width : 1;
+        return 10 * scale;
+    }
+    function snapPointToExistingBoundary(point) {
+        let best = { point: { x: point.x, y: point.y }, distance: Infinity };
+        const tolerance = zoneSnapDistance();
+        for (const z of zones) {
+            if (!isZoneOnCurrentPage(z)) continue;
+            const polygon = zonePolygon(z);
+            for (let i = 0; i < polygon.length; i++) {
+                const edgePoint = nearestPointOnSegment(point, polygon[i], polygon[(i + 1) % polygon.length]);
+                const distance = Math.hypot(edgePoint.x - point.x, edgePoint.y - point.y);
+                if (distance <= tolerance && distance < best.distance) best = { point: edgePoint, distance };
+            }
+        }
+        return best.distance < Infinity ? best.point : { x: point.x, y: point.y };
+    }
+    function snapRectEndToBoundaries(x, y) {
+        const tolerance = zoneSnapDistance();
+        let end = { x, y };
+        const left = Math.min(startX, end.x), right = Math.max(startX, end.x);
+        const top = Math.min(startY, end.y), bottom = Math.max(startY, end.y);
+        for (const z of zones) {
+            if (!isZoneOnCurrentPage(z)) continue;
+            const polygon = zonePolygon(z);
+            const minX = Math.min(...polygon.map(p => p.x)), maxX = Math.max(...polygon.map(p => p.x));
+            const minY = Math.min(...polygon.map(p => p.y)), maxY = Math.max(...polygon.map(p => p.y));
+            const verticalOverlap = Math.min(bottom, maxY) - Math.max(top, minY) > 0;
+            const horizontalOverlap = Math.min(right, maxX) - Math.max(left, minX) > 0;
+            if (verticalOverlap && startX <= minX && end.x < minX && minX - end.x <= tolerance) end.x = minX;
+            if (verticalOverlap && startX >= maxX && end.x > maxX && end.x - maxX <= tolerance) end.x = maxX;
+            if (horizontalOverlap && startY <= minY && end.y < minY && minY - end.y <= tolerance) end.y = minY;
+            if (horizontalOverlap && startY >= maxY && end.y > maxY && end.y - maxY <= tolerance) end.y = maxY;
+        }
+        return end;
+    }
     function constrainPointOutsideZones(point) {
-        let result = { x: point.x, y: point.y };
+        let result = snapPointToExistingBoundary(point);
         for (const z of zones) {
             if (!isZoneOnCurrentPage(z)) continue;
             const polygon = zonePolygon(z);
@@ -3105,8 +3143,8 @@
         return result;
     }
     function constrainRectEnd(x, y) {
-        let end = { x, y };
-        const horizontal = Math.abs(x - startX) >= Math.abs(y - startY);
+        let end = snapRectEndToBoundaries(x, y);
+        const horizontal = Math.abs(end.x - startX) >= Math.abs(end.y - startY);
         for (let pass = 0; pass < 4; pass++) {
             const candidate = {
                 x: Math.min(startX, end.x), y: Math.min(startY, end.y),
@@ -3117,10 +3155,10 @@
             const polygon = zonePolygon(hit);
             const minX = Math.min(...polygon.map(p => p.x)), maxX = Math.max(...polygon.map(p => p.x));
             const minY = Math.min(...polygon.map(p => p.y)), maxY = Math.max(...polygon.map(p => p.y));
-            const dx = x >= startX ? minX - startX : maxX - startX;
-            const dy = y >= startY ? minY - startY : maxY - startY;
-            const canStopX = (startX <= minX && x > minX) || (startX >= maxX && x < maxX);
-            const canStopY = (startY <= minY && y > minY) || (startY >= maxY && y < maxY);
+            const dx = end.x >= startX ? minX - startX : maxX - startX;
+            const dy = end.y >= startY ? minY - startY : maxY - startY;
+            const canStopX = (startX <= minX && end.x > minX) || (startX >= maxX && end.x < maxX);
+            const canStopY = (startY <= minY && end.y > minY) || (startY >= maxY && end.y < maxY);
             if ((horizontal && canStopX) || !canStopY) end.x = startX + dx;
             else end.y = startY + dy;
         }
@@ -3312,7 +3350,7 @@
             }
         }
         const polygonMode = currentTool === 'autoContour' || (currentTool === 'contour' && contourShape === 'polygon');
-        if (polygonMode) pos = constrainPointOutsideZones(pos);
+        pos = constrainPointOutsideZones(pos);
         if (!polygonMode) {
             isDrawingRect = true; startX = pos.x; startY = pos.y; currentX = startX; currentY = startY;
         } else {

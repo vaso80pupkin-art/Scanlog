@@ -320,6 +320,21 @@ test.describe('Регрессии состояния проекта', () => {
     expect(result.oldRight).toBe(280);
   });
 
+  test('край и точка нового контура прилипают к границе соседней зоны', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      pages = [{ label: 1 }];
+      currentPageIndex = 0;
+      zones = [{ id: 'old-zone', type: 'panel', x: 100, y: 100, w: 180, h: 180, pg: 0 }];
+      startX = 0; startY = 150;
+      const rectEnd = constrainRectEnd(94, 300);
+      const point = snapPointToExistingBoundary({ x: 94, y: 150 });
+      return { rectEnd, point };
+    });
+    expect(result.rectEnd.x).toBe(100);
+    expect(result.point).toEqual({ x: 100, y: 150 });
+  });
+
   test('поля ширины и высоты зоны расширяются по введённому размеру', async ({ page }) => {
     await openApp(page);
     const result = await page.evaluate(() => {
