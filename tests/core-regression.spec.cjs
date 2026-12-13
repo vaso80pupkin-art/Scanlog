@@ -133,6 +133,32 @@ test.describe('Регрессии состояния проекта', () => {
     expect(result.positioned).toBe(true);
   });
 
+  test('лента страниц перемещается, сохраняет позицию и не ломает переключение страниц', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      pages = [
+        { label: 1, dataUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==' },
+        { label: 2, dataUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==' }
+      ];
+      currentPageIndex = 0;
+      updatePagerUI();
+      applyPageStripPosition(100, 80);
+      const strip = document.getElementById('pageStrip');
+      const saved = JSON.parse(localStorage.getItem(PAGE_STRIP_POSITION_STORAGE_KEY));
+      strip.style.left = '';
+      strip.style.top = '';
+      strip.classList.remove('positioned');
+      restorePageStripPosition();
+      const restored = { left: strip.style.left, top: strip.style.top, positioned: strip.classList.contains('positioned') };
+      strip.querySelector('[data-pg="1"]').click();
+      return { saved, restored, pageIndex: currentPageIndex, thumbCount: strip.querySelectorAll('.page-thumb').length };
+    });
+    expect(result.saved).toEqual({ left: 100, top: 80 });
+    expect(result.restored).toEqual({ left: '100px', top: '80px', positioned: true });
+    expect(result.pageIndex).toBe(1);
+    expect(result.thumbCount).toBe(2);
+  });
+
   test('колёсико меняет масштаб, а средняя кнопка панорамирует холст', async ({ page }) => {
     await openApp(page);
     const result = await page.evaluate(() => {

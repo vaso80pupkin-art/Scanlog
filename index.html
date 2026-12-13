@@ -205,7 +205,9 @@
         .page-arrow:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 15px var(--glow); }
         .page-arrow:disabled { opacity: 0.25; cursor: default; }
         .theme-light .page-arrow, .theme-brand .page-arrow { background: rgba(255, 255, 255, 0.95); }
-        .page-strip { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 24; display: none; gap: 8px; padding: 8px 10px; max-width: calc(100% - 340px); overflow-x: auto; overflow-y: hidden; background: rgba(15, 20, 18, 0.8); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 4px 15px var(--shadow); backdrop-filter: blur(10px); scrollbar-width: thin; }
+        .page-strip { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 24; display: none; gap: 8px; padding: 8px 10px; max-width: calc(100% - 340px); overflow-x: auto; overflow-y: hidden; background: rgba(15, 20, 18, 0.8); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 4px 15px var(--shadow); backdrop-filter: blur(10px); scrollbar-width: thin; cursor: grab; touch-action: none; user-select: none; }
+        .page-strip.dragging { cursor: grabbing; }
+        .page-strip.positioned { right: auto; bottom: auto; transform: none; }
         .theme-light .page-strip, .theme-brand .page-strip { background: rgba(255, 255, 255, 0.95); }
         .page-thumb { position: relative; flex: 0 0 auto; width: 52px; height: 66px; border-radius: 6px; overflow: hidden; border: 2px solid transparent; background: #fff; cursor: pointer; opacity: 0.6; }
         .page-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; background: #fff; pointer-events: none; }
@@ -888,6 +890,7 @@
     const DEFAULT_LOAD_ZOOM = 0.92;
     const ZOOM_STORAGE_KEY = 'forone_zoom_preference';
     const ZOOM_CONTROLS_POSITION_STORAGE_KEY = 'forone_zoom_controls_position';
+    const PAGE_STRIP_POSITION_STORAGE_KEY = 'forone_page_strip_position';
     let zoomSaveTimeout = null;
     let panX = 0, panY = 0;
     let isPanning = false, startPanX = 0, startPanY = 0, initialPanX = 0, initialPanY = 0;
@@ -899,6 +902,8 @@
     let suppressToolPanelClick = false;
     let zoomControlsDrag = null;
     let suppressZoomControlsClick = false;
+    let pageStripDrag = null;
+    let suppressPageStripClick = false;
     let manualItems = [];
     let rowCounter = 0;
     let saveTimeout = null, saveIndicatorTimeout = null, lastSaveIndicatorShow = 0, wasteDebounce = null;
@@ -2012,6 +2017,92 @@
         });
         restoreZoomControlsPosition();
     }
+    function clampPageStripPosition(left, top) {
+        const strip = document.getElementById('pageStrip');
+        const container = document.getElementById('canvasContainer');
+        if (!strip || !container) return { left, top };
+        if (container.clientWidth === 0 || container.clientHeight === 0) {
+            return { left: Math.max(8, left), top: Math.max(8, top) };
+        }
+        const stripRect = strip.getBoundingClientRect();
+        return {
+            left: Math.max(8, Math.min(Math.max(8, container.clientWidth - stripRect.width - 8), left)),
+            top: Math.max(8, Math.min(Math.max(8, container.clientHeight - stripRect.height - 8), top))
+        };
+    }
+    function applyPageStripPosition(left, top, save = true) {
+        const strip = document.getElementById('pageStrip');
+        if (!strip) return;
+        const p = clampPageStripPosition(Number(left), Number(top));
+        strip.classList.add('positioned');
+        strip.style.left = p.left + 'px';
+        strip.style.top = p.top + 'px';
+        strip.style.right = 'auto';
+        strip.style.bottom = 'auto';
+        strip.style.transform = 'none';
+        if (save) {
+            try { localStorage.setItem(PAGE_STRIP_POSITION_STORAGE_KEY, JSON.stringify(p)); } catch (_) {}
+        }
+    }
+    function restorePageStripPosition() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(PAGE_STRIP_POSITION_STORAGE_KEY) || 'null');
+            if (raw && Number.isFinite(raw.left) && Number.isFinite(raw.top)) {
+                applyPageStripPosition(raw.left, raw.top, false);
+            }
+        } catch (_) {}
+    }
+    function initPageStripDrag() {
+        const strip = document.getElementById('pageStrip');
+        const container = document.getElementById('canvasContainer');
+        if (!strip || !container) return;
+        strip.addEventListener('pointerdown', (e) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            // Обычный клик по миниатюре должен переключать страницу, а не двигать ленту.
+            if (e.target.closest('.page-thumb')) return;
+            const rect = strip.getBoundingClientRect();
+            const containerRect = container.getBoundingClientRect();
+            pageStripDrag = {
+                pointerId: e.pointerId,
+                startX: e.clientX,
+                startY: e.clientY,
+                startLeft: rect.left - containerRect.left,
+                startTop: rect.top - containerRect.top,
+                moved: false
+            };
+            strip.setPointerCapture?.(e.pointerId);
+        });
+        strip.addEventListener('pointermove', (e) => {
+            if (!pageStripDrag || e.pointerId !== pageStripDrag.pointerId) return;
+            const dx = e.clientX - pageStripDrag.startX;
+            const dy = e.clientY - pageStripDrag.startY;
+            if (Math.hypot(dx, dy) > 4) pageStripDrag.moved = true;
+            if (!pageStripDrag.moved) return;
+            strip.classList.add('dragging');
+            applyPageStripPosition(pageStripDrag.startLeft + dx, pageStripDrag.startTop + dy);
+            e.preventDefault();
+        });
+        const finishDrag = (e) => {
+            if (!pageStripDrag || (e.pointerId !== undefined && e.pointerId !== pageStripDrag.pointerId)) return;
+            suppressPageStripClick = pageStripDrag.moved;
+            strip.classList.remove('dragging');
+            strip.releasePointerCapture?.(pageStripDrag.pointerId);
+            pageStripDrag = null;
+        };
+        strip.addEventListener('pointerup', finishDrag);
+        strip.addEventListener('pointercancel', finishDrag);
+        strip.addEventListener('click', (e) => {
+            if (!suppressPageStripClick) return;
+            e.preventDefault();
+            e.stopPropagation();
+            suppressPageStripClick = false;
+        }, true);
+        window.addEventListener('resize', () => {
+            if (!strip.classList.contains('positioned')) return;
+            applyPageStripPosition(parseFloat(strip.style.left) || 8, parseFloat(strip.style.top) || 8, false);
+        });
+        restorePageStripPosition();
+    }
 
     /* ============ ИНИЦИАЛИЗАЦИЯ ============ */
     const forOneInit = async () => {
@@ -2026,6 +2117,7 @@
         canvas.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
         initToolPanelDrag();
         initZoomControlsDrag();
+        initPageStripDrag();
         canvas.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             if (isDrawingPoly || isDrawingRect) cancelZone();
@@ -2563,6 +2655,9 @@
         if (strip) {
             if (n > 1) {
                 strip.style.display = 'flex';
+                if (strip.classList.contains('positioned')) {
+                    applyPageStripPosition(parseFloat(strip.style.left) || 8, parseFloat(strip.style.top) || 8, false);
+                }
                 const sig = n + ':' + pages.map(p => p.label).join(',');
                 if (strip.dataset.sig !== sig) {
                     strip.innerHTML = pages.map((p, i) =>
@@ -3059,7 +3154,7 @@
     /* ============ ОБРАБОТЧИКИ ============ */
     function handleCanvasWheel(e) {
         if (!img.src) return;
-        if (e.target.closest?.('#zoomControls, .floating-tools-wrapper')) return;
+        if (e.target.closest?.('#zoomControls, .floating-tools-wrapper, #pageStrip')) return;
         e.preventDefault();
         const direction = e.deltaY < 0 ? 1 : -1;
         applyZoom(currentZoom + direction * 0.1);
