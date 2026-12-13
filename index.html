@@ -891,6 +891,7 @@
     let zoomSaveTimeout = null;
     let panX = 0, panY = 0;
     let isPanning = false, startPanX = 0, startPanY = 0, initialPanX = 0, initialPanY = 0;
+    let middlePanPointerId = null;
     let activePointers = new Map();
     let isPinching = false;
     let initialPinchDistance = 0, initialPinchZoom = 1.0;
@@ -2021,6 +2022,8 @@
         canvas.addEventListener('pointerup', handlePointerUp);
         canvas.addEventListener('pointercancel', handlePointerUp);
         canvas.addEventListener('dblclick', finishPolygon);
+        document.getElementById('canvasContainer').addEventListener('wheel', handleCanvasWheel, { passive: false });
+        canvas.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
         initToolPanelDrag();
         initZoomControlsDrag();
         canvas.addEventListener('contextmenu', (e) => {
@@ -3054,9 +3057,26 @@
     }
 
     /* ============ ОБРАБОТЧИКИ ============ */
+    function handleCanvasWheel(e) {
+        if (!img.src) return;
+        if (e.target.closest?.('#zoomControls, .floating-tools-wrapper')) return;
+        e.preventDefault();
+        const direction = e.deltaY < 0 ? 1 : -1;
+        applyZoom(currentZoom + direction * 0.1);
+        scheduleSave();
+    }
     function handlePointerDown(e) {
         if (!img.src) return;
         e.preventDefault();
+        if (e.button === 1) {
+            middlePanPointerId = e.pointerId;
+            isPanning = true;
+            startPanX = e.clientX; startPanY = e.clientY;
+            initialPanX = panX; initialPanY = panY;
+            try { canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
+            canvas.style.cursor = 'grabbing';
+            return;
+        }
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (activePointers.size === 2) {
             isPinching = true;
@@ -3205,6 +3225,14 @@
     }
     function handlePointerUp(e) {
         if (!img.src) return;
+        if (middlePanPointerId !== null && e.pointerId === middlePanPointerId) {
+            isPanning = false;
+            middlePanPointerId = null;
+            try { canvas.releasePointerCapture?.(e.pointerId); } catch (_) {}
+            canvas.style.cursor = 'grab';
+            scheduleSave();
+            return;
+        }
         activePointers.delete(e.pointerId);
         if (activePointers.size < 2) isPinching = false;
         if (isPinching) return;

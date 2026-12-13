@@ -133,6 +133,34 @@ test.describe('Регрессии состояния проекта', () => {
     expect(result.positioned).toBe(true);
   });
 
+  test('колёсико меняет масштаб, а средняя кнопка панорамирует холст', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+      applyZoom(1);
+      panX = 0; panY = 0;
+      const container = document.getElementById('canvasContainer');
+      let prevented = false;
+      container.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true }));
+      const zoomInValue = currentZoom;
+      container.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }));
+      const zoomBackValue = currentZoom;
+      const pointer = (x, y) => ({ button: 1, pointerId: 91, clientX: x, clientY: y, preventDefault() { prevented = true; } });
+      handlePointerDown(pointer(100, 120));
+      const startedPan = isPanning && middlePanPointerId === 91;
+      handlePointerMove(pointer(145, 155));
+      handlePointerUp(pointer(145, 155));
+      return { zoomInValue, zoomBackValue, startedPan, panX, panY, stoppedPan: !isPanning, prevented };
+    });
+    expect(result.zoomInValue).toBeCloseTo(1.1);
+    expect(result.zoomBackValue).toBeCloseTo(1);
+    expect(result.startedPan).toBe(true);
+    expect(result.panX).toBe(45);
+    expect(result.panY).toBe(35);
+    expect(result.stoppedPan).toBe(true);
+    expect(result.prevented).toBe(true);
+  });
+
   test('кнопки панели инструментов переключаются и раскрывают настройки на ПК', async ({ page }) => {
     await openApp(page);
     await page.locator('#btnContour').click();
