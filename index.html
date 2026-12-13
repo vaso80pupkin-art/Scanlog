@@ -118,8 +118,12 @@
         .top-bar-actions .btn-action { flex-shrink: 0; }
         #btnLoadFile:not(:disabled) { min-width: 151.5px; }
         #btnLoadFile:disabled { min-width: 144.5px; }
-        .workspace-hint { min-height: 42px; flex-shrink: 0; display: flex; align-items: center; padding: 5px 20px; border-top: 1px solid var(--border); background: var(--bg-panel); color: var(--text-muted); font-size: 12px; line-height: 1.35; font-style: italic; }
-        .workspace-hint i { flex-shrink: 0; margin-right: 6px; color: var(--accent); font-style: normal; }
+        .sidebar-hint { min-height: 42px; flex-shrink: 0; display: flex; align-items: center; padding: 5px 20px; border-top: 1px solid var(--border); background: var(--bg-panel); color: var(--text-muted); font-size: 12px; line-height: 1.35; font-style: italic; }
+        .sidebar-hint i { flex-shrink: 0; margin-right: 6px; color: var(--accent); font-style: normal; }
+        .pdf-file-footer { min-height: 42px; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 5px 20px; border-top: 1px solid var(--border); background: var(--bg-panel); color: var(--text-muted); font-size: 12px; }
+        .pdf-file-footer > i { flex: 0 0 auto; color: var(--accent); }
+        .pdf-file-footer-label { flex: 0 0 auto; }
+        .pdf-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-main); font-weight: 600; }
         .btn-action { background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border); padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; white-space: nowrap; }
         .btn-action:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px var(--glow); transform: translateY(-1px); }
         .btn-action:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -303,13 +307,14 @@
             .zoom-text { display: none; }
             .zoom-controls input[type="range"] { width: 80px; }
             .invoice-panel { height: 40vh; padding: 10px; }
-            .workspace-hint { min-height: 38px; padding: 4px 10px; font-size: 11px; }
+            .sidebar-hint { min-height: 38px; padding: 4px 10px; font-size: 11px; }
+            .pdf-file-footer { min-height: 36px; padding: 4px 10px; font-size: 11px; }
             .modal { bottom: 10px; right: 10px; left: 10px; width: auto; }
             #pdfModal .modal { width: 95%; height: 90vh; }
             .theme-switcher { padding: 15px; justify-content: center; display: flex; flex-direction: column; align-items: center; }
         }
         @media print {
-            #projectsView, .sidebar, .top-bar, .workspace-hint, .zoom-controls, .save-indicator, .theme-switcher, .floating-tools-wrapper, .mobile-menu-btn { display: none !important; }
+            #projectsView, .sidebar, .top-bar, .sidebar-hint, .pdf-file-footer, .zoom-controls, .save-indicator, .theme-switcher, .floating-tools-wrapper, .mobile-menu-btn { display: none !important; }
             .resizer-vertical, .resizer-horizontal { display: none !important; }
             .page-counter, .page-arrow, .page-strip { display: none !important; }
             #editorView { display: block !important; height: auto; }
@@ -491,6 +496,7 @@
                     <div class="t-btn b6" onclick="setTheme('theme-brand', this)" title="Фирменная (FORONE)"></div>
                 </div>
             </div>
+            <div class="sidebar-hint" role="note"><i class="fas fa-info-circle"></i><span>Загрузите PDF — страницы листайте стрелками ← →.<br>Неточности распознавания можно исправить вручную.</span></div>
         </div>
 
         <div class="resizer-vertical" id="sidebarResizer" role="separator" aria-orientation="vertical" aria-label="Ширина левой панели" aria-valuemin="260" aria-valuemax="800" tabindex="0" title="Перетащите, чтобы изменить ширину левой панели"></div>
@@ -624,7 +630,7 @@
                     <span>ИТОГО:</span>
                     <span id="grandTotalText">0 тг.</span>
                 </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px; flex-wrap: wrap; gap: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px; flex-wrap: wrap; gap: 10px;">
                     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                         <button class="btn-action" onclick="addManualRow()"><i class="fas fa-plus"></i> <span>Позиция</span></button>
                         <button class="btn-action" onclick="exportCSV()" style="border-color:var(--success); color:var(--success)"><i class="fas fa-file-csv"></i> <span>CSV</span></button>
@@ -632,7 +638,11 @@
                     <button class="btn-action btn-primary" onclick="window.print()"><i class="fas fa-print"></i> <span>Печать</span></button>
                 </div>
             </div>
-            <div class="workspace-hint" role="note"><i class="fas fa-info-circle"></i><span>Загрузите PDF — страницы листайте стрелками ← →.<br>Неточности распознавания можно исправить вручную.</span></div>
+            <div class="pdf-file-footer" id="pdfFileFooter" title="PDF не загружен" aria-live="polite">
+                <i class="fas fa-file-pdf" aria-hidden="true"></i>
+                <span class="pdf-file-footer-label">Файл:</span>
+                <span class="pdf-file-name" id="pdfFileNameText">PDF не загружен</span>
+            </div>
         </div>
     </div>
 
@@ -942,6 +952,8 @@
     let db = null;
     let currentPdfDoc = null;
     let currentPdfSourceBytes = null;
+    let currentPdfFileName = '';
+    let pendingPdfFileName = '';
     let pdfThumbnailCache = new Map();
     let fileLoadToken = 0;
     let projectOpenToken = 0;
@@ -1598,6 +1610,9 @@
         const raw = localStorage.getItem('forone_proj_' + id);
         let s = null;
         try { s = raw ? JSON.parse(raw) : null; } catch (err) { console.warn('openProject: повреждённые данные', err); }
+        currentPdfFileName = s && s.pdfSource && typeof s.pdfFileName === 'string' ? s.pdfFileName : '';
+        pendingPdfFileName = '';
+        updatePdfFileNameDisplay();
         if (s && typeof s === 'object') {
             if (s.clientName !== undefined) document.getElementById('clientName').value = s.clientName;
             if (s.clientAddress !== undefined) document.getElementById('clientAddress').value = s.clientAddress;
@@ -1772,6 +1787,7 @@
             rowPrices: rowPrices,
             lastWallH: lastWallH,
             pdfTexts: pdfTexts,
+            pdfFileName: currentPdfFileName,
             pdfSource: pages.some(p => Number.isInteger(p.pdfPageNumber)),
             pages: pages.map(p => ({ label: p.label, thumb: p.thumb || '', w: p.w, h: p.h, wallW: toNum(p.wallW) || 3000, wallH: toNum(p.wallH) || 2800, finishProfile: normalizeFinishProfile(p.finishProfile), texts: p.texts, pdfPageNumber: Number.isInteger(p.pdfPageNumber) ? p.pdfPageNumber : null })),
             currentPage: currentPageIndex
@@ -1813,6 +1829,9 @@
         ++projectOpenToken;
         await deleteAllPageImages(currentProjectId);
         await destroyCurrentPdfDoc();
+        currentPdfFileName = '';
+        pendingPdfFileName = '';
+        updatePdfFileNameDisplay();
         document.getElementById('pdfModal').style.display = 'none';
         pages = []; currentPageIndex = 0;
         zones = []; manualItems = []; rowCounter = 0;
@@ -2145,10 +2164,10 @@
     function getInvoiceHeightBounds() {
         const workspace = document.querySelector('.workspace');
         const topBar = document.querySelector('.top-bar');
-        const hint = document.querySelector('.workspace-hint');
+        const footer = document.querySelector('.pdf-file-footer');
         const resizer = document.getElementById('canvasInvoiceResizer');
         const availableHeight = workspace?.clientHeight || window.innerHeight;
-        const otherHeight = (topBar?.offsetHeight || 60) + (hint?.offsetHeight || 42) + (resizer?.offsetHeight || 10) + 120;
+        const otherHeight = (topBar?.offsetHeight || 60) + (footer?.offsetHeight || 42) + (resizer?.offsetHeight || 10) + 120;
         return { min: 150, max: Math.max(150, availableHeight - otherHeight) };
     }
     function applySidebarPanelWidth(value, updatePreference = true) {
@@ -2239,9 +2258,9 @@
                 applySidebarPanelWidth(event.clientX - editorLeft - handle.getBoundingClientRect().width / 2);
             } else {
                 const workspace = document.querySelector('.workspace');
-                const hint = document.querySelector('.workspace-hint');
+                const footer = document.querySelector('.pdf-file-footer');
                 const workspaceBottom = workspace.getBoundingClientRect().bottom;
-                const invoiceBottom = workspaceBottom - (hint?.getBoundingClientRect().height || 0);
+                const invoiceBottom = workspaceBottom - (footer?.getBoundingClientRect().height || 0);
                 const dividerTop = event.clientY - handle.getBoundingClientRect().height / 2;
                 applyInvoicePanelHeight(invoiceBottom - dividerTop);
             }
@@ -2716,6 +2735,15 @@
 
     /* ============ ЗАГРУЗКА PDF ============ */
     function pdfSourceKey(projectId) { return 'pdf_' + projectId; }
+    function updatePdfFileNameDisplay() {
+        const footer = document.getElementById('pdfFileFooter');
+        const output = document.getElementById('pdfFileNameText');
+        if (!footer || !output) return;
+        const name = typeof currentPdfFileName === 'string' ? currentPdfFileName.trim() : '';
+        output.textContent = name || 'PDF не загружен';
+        footer.title = name || 'PDF не загружен';
+        footer.setAttribute('aria-label', name ? `Загруженный PDF: ${name}` : 'PDF не загружен');
+    }
     async function destroyCurrentPdfDoc() {
         const doc = currentPdfDoc;
         currentPdfDoc = null;
@@ -3049,6 +3077,7 @@
         const file = e.target.files[0];
         if (!file) return;
         if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+            pendingPdfFileName = file.name;
             const loadToken = ++fileLoadToken;
             const isCurrentLoad = () => loadToken === fileLoadToken;
             setFileUploadProgress(0);
@@ -3184,7 +3213,13 @@
         if (!currentProjectId || !currentPdfDoc || !currentPdfSourceBytes) throw new Error('Источник PDF недоступен.');
         await saveImageToDB(currentPdfSourceBytes.buffer.slice(0), pdfSourceKey(currentProjectId));
         pendingTexts = [];
-        await setPages(loadedPages);
+        const pagesAccepted = await setPages(loadedPages);
+        if (pagesAccepted) {
+            currentPdfFileName = pendingPdfFileName;
+            pendingPdfFileName = '';
+            updatePdfFileNameDisplay();
+            scheduleSave();
+        }
         document.getElementById('pdfModal').style.display = 'none';
     }
     async function processLoadedImage(dataUrl, label) {
