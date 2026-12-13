@@ -64,7 +64,12 @@
         .searchable-select-trigger { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main); padding: 10px; border-radius: 8px; font-size: 16px; text-align: left; cursor: pointer; }
         .searchable-select-trigger::after { content: '▾'; color: var(--text-muted); font-size: 13px; }
         .searchable-select.open .searchable-select-trigger { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow); }
-        .searchable-select-menu { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 120; padding: 6px; background: var(--bg-panel); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 8px 24px var(--shadow); }
+    .searchable-select-menu { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 120; padding: 6px; background: var(--bg-panel); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 8px 24px var(--shadow); }
+        .searchable-select-menu.searchable-select-menu-floating { display: block; position: fixed; z-index: 2000; width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); }
+        .searchable-select-menu.searchable-select-menu-floating.zone-material-menu { padding: 4px; }
+        .searchable-select-menu.searchable-select-menu-floating.zone-material-menu .searchable-select-options { max-height: 180px; }
+        .searchable-select-menu.searchable-select-menu-floating.zone-material-menu .searchable-select-option { padding: 6px 7px; font-size: 11px; }
+        .searchable-select-menu.searchable-select-menu-floating.zone-material-menu .searchable-select-search { padding: 6px 7px; font-size: 11px; }
         .searchable-select.open .searchable-select-menu { display: block; }
         .searchable-select-search { width: 100%; background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main); padding: 7px 9px; border-radius: 6px; font-size: 13px; outline: none; }
         .searchable-select-search:focus { border-color: var(--accent); }
@@ -1932,7 +1937,7 @@
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 cancelZone();
-                document.querySelectorAll('.searchable-select.open').forEach(picker => picker.classList.remove('open'));
+                closeAllSearchablePickers();
                 document.getElementById('helpModal').style.display = 'none';
                 document.getElementById('pdfModal').style.display = 'none';
                 if (document.getElementById('catM').style.display === 'block') catClose();
@@ -1945,10 +1950,15 @@
             }
         });
         document.addEventListener('click', (e) => {
-            if (!e.target.closest('.searchable-select')) {
-                document.querySelectorAll('.searchable-select.open').forEach(picker => picker.classList.remove('open'));
+            if (!e.target.closest('.searchable-select') && !e.target.closest('.searchable-select-menu')) {
+                closeAllSearchablePickers();
             }
         });
+        const repositionSearchableMenus = () => document.querySelectorAll('.searchable-select-menu-floating').forEach(menu => {
+            if (menu.dataset.searchableOwner) positionFloatingSearchableMenu(menu.dataset.searchableOwner);
+        });
+        window.addEventListener('resize', repositionSearchableMenus);
+        document.addEventListener('scroll', repositionSearchableMenus, true);
         document.getElementById('clientName').addEventListener('input', () => { updatePrintHeader(); scheduleSave(); });
         document.getElementById('clientAddress').addEventListener('input', () => { updatePrintHeader(); scheduleSave(); });
         document.getElementById('invoiceNum').addEventListener('input', () => { updatePrintHeader(); scheduleSave(); });
@@ -2125,6 +2135,56 @@
             if (item) chooseSearchableOption(id, item.dataset.value);
         }
     }
+    function findSearchableMenu(id) {
+        const cfg = searchableSelectConfig(id);
+        if (cfg.picker) {
+            const local = cfg.picker.querySelector('.searchable-select-menu');
+            if (local) return local;
+        }
+        return [...document.querySelectorAll('.searchable-select-menu')].find(menu => menu.dataset.searchableOwner === id) || null;
+    }
+    function positionFloatingSearchableMenu(id) {
+        const cfg = searchableSelectConfig(id);
+        const menu = findSearchableMenu(id);
+        if (!cfg.trigger || !menu || !menu.classList.contains('searchable-select-menu-floating')) return;
+        const rect = cfg.trigger.getBoundingClientRect();
+        const width = Math.min(Math.max(rect.width, 230), window.innerWidth - 16);
+        const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
+        const top = Math.min(rect.bottom + 4, Math.max(8, window.innerHeight - 180));
+        menu.style.width = `${width}px`;
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
+    }
+    function floatSearchableMenu(id) {
+        const cfg = searchableSelectConfig(id);
+        const menu = cfg.picker && cfg.picker.querySelector('.searchable-select-menu');
+        if (!menu) return;
+        menu.dataset.searchableOwner = id;
+        menu.classList.add('searchable-select-menu-floating');
+        if (cfg.picker.classList.contains('zone-material-picker')) menu.classList.add('zone-material-menu');
+        document.body.appendChild(menu);
+        positionFloatingSearchableMenu(id);
+    }
+    function restoreSearchableMenu(picker) {
+        if (!picker) return;
+        const id = picker.id.endsWith('Picker') ? picker.id.slice(0, -6) : '';
+        const menu = id ? findSearchableMenu(id) : null;
+        if (!menu || menu.parentElement === picker) return;
+        menu.classList.remove('searchable-select-menu-floating');
+        menu.classList.remove('zone-material-menu');
+        delete menu.dataset.searchableOwner;
+        menu.removeAttribute('style');
+        picker.appendChild(menu);
+    }
+    function closeSearchablePicker(picker) {
+        restoreSearchableMenu(picker);
+        picker.classList.remove('open');
+    }
+    function closeAllSearchablePickers(except = null) {
+        document.querySelectorAll('.searchable-select.open').forEach(picker => {
+            if (picker !== except) closeSearchablePicker(picker);
+        });
+    }
     function chooseSearchableOption(id, value) {
         const cfg = searchableSelectConfig(id);
         if (!cfg.select) return;
@@ -2132,19 +2192,21 @@
         cfg.select.dispatchEvent(new Event('change', { bubbles: true }));
         if (cfg.search) cfg.search.value = '';
         syncSearchableSelect(id);
-        if (cfg.picker) cfg.picker.classList.remove('open');
+        if (cfg.picker) closeSearchablePicker(cfg.picker);
     }
     function toggleSearchableSelect(id) {
         const cfg = searchableSelectConfig(id);
         if (!cfg.picker) return;
-        document.querySelectorAll('.searchable-select.open').forEach(picker => {
-            if (picker !== cfg.picker) picker.classList.remove('open');
-        });
+        closeAllSearchablePickers(cfg.picker);
         const open = cfg.picker.classList.toggle('open');
         if (open && cfg.search) {
+            floatSearchableMenu(id);
             cfg.search.focus();
             cfg.search.select();
             renderSearchableSelectOptions(id);
+            positionFloatingSearchableMenu(id);
+        } else if (!open) {
+            closeSearchablePicker(cfg.picker);
         }
     }
     function changePriceMode() { updatePricesFromCatalog(); }
