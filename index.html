@@ -155,7 +155,9 @@
         .contour-choice:hover, .contour-choice.active { border-color: var(--accent); color: var(--accent); background: var(--glow); }
         canvas { max-width: 100%; max-height: 100%; object-fit: contain; cursor: crosshair; box-shadow: 0 0 40px var(--shadow); touch-action: none; user-select: none; transform-origin: center center; border-radius: 4px; }
         .empty-state { position: absolute; text-align: center; color: var(--text-muted); pointer-events: none; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--bg-panel); padding: 20px 40px; border-radius: 12px; border: 1px dashed var(--border); }
-        .zoom-controls { position: absolute; bottom: 20px; right: 20px; background: rgba(15, 20, 18, 0.85); border: 1px solid var(--border); padding: 10px 15px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 20; box-shadow: 0 5px 20px var(--shadow); backdrop-filter: blur(10px); }
+        .zoom-controls { position: absolute; bottom: 20px; right: 20px; background: rgba(15, 20, 18, 0.85); border: 1px solid var(--border); padding: 10px 15px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 20; box-shadow: 0 5px 20px var(--shadow); backdrop-filter: blur(10px); cursor: grab; touch-action: none; user-select: none; }
+        .zoom-controls.dragging { cursor: grabbing; }
+        .zoom-controls.positioned { right: auto; bottom: auto; }
         .theme-light .zoom-controls, .theme-brand .zoom-controls { background: rgba(255, 255, 255, 0.9); }
         .zoom-buttons-row { display: flex; align-items: center; gap: 10px; }
         .zoom-btn { background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border); border-radius: 6px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-weight: bold; font-size: 18px; }
@@ -530,7 +532,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="zoom-controls" id="zoomControls">
+                <div class="zoom-controls" id="zoomControls" aria-label="Управление масштабом и перемещением">
                     <button class="zoom-btn" onclick="zoomOut()" title="Уменьшить">-</button>
                     <input type="range" id="zoomSlider" min="10" max="1000" value="100" step="10" oninput="onZoomSliderChange(this.value)" title="Масштаб">
                     <button class="zoom-btn" onclick="zoomIn()" title="Увеличить">+</button>
@@ -883,6 +885,7 @@
     const TOOL_PANEL_SCALE_STORAGE_KEY = 'forone_tool_panel_scale';
     const DEFAULT_LOAD_ZOOM = 0.92;
     const ZOOM_STORAGE_KEY = 'forone_zoom_preference';
+    const ZOOM_CONTROLS_POSITION_STORAGE_KEY = 'forone_zoom_controls_position';
     let zoomSaveTimeout = null;
     let panX = 0, panY = 0;
     let isPanning = false, startPanX = 0, startPanY = 0, initialPanX = 0, initialPanY = 0;
@@ -891,6 +894,8 @@
     let initialPinchDistance = 0, initialPinchZoom = 1.0;
     let toolPanelDrag = null;
     let suppressToolPanelClick = false;
+    let zoomControlsDrag = null;
+    let suppressZoomControlsClick = false;
     let manualItems = [];
     let rowCounter = 0;
     let saveTimeout = null, saveIndicatorTimeout = null, lastSaveIndicatorShow = 0, wasteDebounce = null;
@@ -1919,6 +1924,88 @@
         });
         restoreToolPanelPosition();
     }
+    function clampZoomControlsPosition(left, top) {
+        const controls = document.getElementById('zoomControls');
+        const container = document.getElementById('canvasContainer');
+        if (!controls || !container) return { left, top };
+        if (container.clientWidth === 0 || container.clientHeight === 0) {
+            return { left: Math.max(8, left), top: Math.max(8, top) };
+        }
+        const controlsRect = controls.getBoundingClientRect();
+        return {
+            left: Math.max(8, Math.min(Math.max(8, container.clientWidth - controlsRect.width - 8), left)),
+            top: Math.max(8, Math.min(Math.max(8, container.clientHeight - controlsRect.height - 8), top))
+        };
+    }
+    function applyZoomControlsPosition(left, top, save = true) {
+        const controls = document.getElementById('zoomControls');
+        if (!controls) return;
+        const p = clampZoomControlsPosition(Number(left), Number(top));
+        controls.classList.add('positioned');
+        controls.style.left = p.left + 'px';
+        controls.style.top = p.top + 'px';
+        if (save) {
+            try { localStorage.setItem(ZOOM_CONTROLS_POSITION_STORAGE_KEY, JSON.stringify(p)); } catch (_) {}
+        }
+    }
+    function restoreZoomControlsPosition() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(ZOOM_CONTROLS_POSITION_STORAGE_KEY) || 'null');
+            if (raw && Number.isFinite(raw.left) && Number.isFinite(raw.top)) {
+                applyZoomControlsPosition(raw.left, raw.top, false);
+            }
+        } catch (_) {}
+    }
+    function initZoomControlsDrag() {
+        const controls = document.getElementById('zoomControls');
+        const container = document.getElementById('canvasContainer');
+        if (!controls || !container) return;
+        controls.addEventListener('pointerdown', (e) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            if (e.target.closest('button, input, select, textarea, option')) return;
+            const rect = controls.getBoundingClientRect();
+            const containerRect = container.getBoundingClientRect();
+            zoomControlsDrag = {
+                pointerId: e.pointerId,
+                startX: e.clientX,
+                startY: e.clientY,
+                startLeft: rect.left - containerRect.left,
+                startTop: rect.top - containerRect.top,
+                moved: false
+            };
+            controls.setPointerCapture?.(e.pointerId);
+        });
+        controls.addEventListener('pointermove', (e) => {
+            if (!zoomControlsDrag || e.pointerId !== zoomControlsDrag.pointerId) return;
+            const dx = e.clientX - zoomControlsDrag.startX;
+            const dy = e.clientY - zoomControlsDrag.startY;
+            if (Math.hypot(dx, dy) > 4) zoomControlsDrag.moved = true;
+            if (!zoomControlsDrag.moved) return;
+            controls.classList.add('dragging');
+            applyZoomControlsPosition(zoomControlsDrag.startLeft + dx, zoomControlsDrag.startTop + dy);
+            e.preventDefault();
+        });
+        const finishDrag = (e) => {
+            if (!zoomControlsDrag || (e.pointerId !== undefined && e.pointerId !== zoomControlsDrag.pointerId)) return;
+            suppressZoomControlsClick = zoomControlsDrag.moved;
+            controls.classList.remove('dragging');
+            controls.releasePointerCapture?.(zoomControlsDrag.pointerId);
+            zoomControlsDrag = null;
+        };
+        controls.addEventListener('pointerup', finishDrag);
+        controls.addEventListener('pointercancel', finishDrag);
+        controls.addEventListener('click', (e) => {
+            if (!suppressZoomControlsClick) return;
+            e.preventDefault();
+            e.stopPropagation();
+            suppressZoomControlsClick = false;
+        }, true);
+        window.addEventListener('resize', () => {
+            if (!controls.classList.contains('positioned')) return;
+            applyZoomControlsPosition(parseFloat(controls.style.left) || 8, parseFloat(controls.style.top) || 8, false);
+        });
+        restoreZoomControlsPosition();
+    }
 
     /* ============ ИНИЦИАЛИЗАЦИЯ ============ */
     const forOneInit = async () => {
@@ -1930,6 +2017,7 @@
         canvas.addEventListener('pointercancel', handlePointerUp);
         canvas.addEventListener('dblclick', finishPolygon);
         initToolPanelDrag();
+        initZoomControlsDrag();
         canvas.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             if (isDrawingPoly || isDrawingRect) cancelZone();
@@ -2254,13 +2342,8 @@
     function fitToScreen() {
         const container = document.getElementById('canvasContainer');
         if (!img.src || container.clientWidth === 0 || container.clientHeight === 0) return;
-        const cw = container.clientWidth - 40, ch = container.clientHeight - 40;
-        const iw = img.width, ih = img.height;
-        const scaleX = cw / iw, scaleY = ch / ih;
-        let newZoom = Math.min(scaleX, scaleY);
-        if (newZoom > 1) newZoom = 1;
         panX = 0; panY = 0;
-        applyZoom(newZoom);
+        applyZoom(DEFAULT_LOAD_ZOOM);
         scheduleSave();
     }
     function setDefaultLoadZoom() {

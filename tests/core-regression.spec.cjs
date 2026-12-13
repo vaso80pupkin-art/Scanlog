@@ -106,6 +106,33 @@ test.describe('Регрессии состояния проекта', () => {
     await expect(page.locator('#btnAutoContour')).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('кнопка вписывания устанавливает 92 процента и панель масштаба сохраняет позицию', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+      fitToScreen();
+      applyZoomControlsPosition(120, 90);
+      const saved = JSON.parse(localStorage.getItem(ZOOM_CONTROLS_POSITION_STORAGE_KEY));
+      const controls = document.getElementById('zoomControls');
+      controls.style.left = '';
+      controls.style.top = '';
+      controls.classList.remove('positioned');
+      restoreZoomControlsPosition();
+      return {
+        zoom: currentZoom,
+        text: document.getElementById('zoomText').textContent,
+        saved,
+        restored: { left: controls.style.left, top: controls.style.top },
+        positioned: controls.classList.contains('positioned')
+      };
+    });
+    expect(result.zoom).toBeCloseTo(0.92);
+    expect(result.text).toBe('92%');
+    expect(result.saved).toEqual({ left: 120, top: 90 });
+    expect(result.restored).toEqual({ left: '120px', top: '90px' });
+    expect(result.positioned).toBe(true);
+  });
+
   test('старые имена инструментов совместимы с единым Контуром', async ({ page }) => {
     await openApp(page);
     const result = await page.evaluate(() => {
