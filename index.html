@@ -3009,7 +3009,10 @@
             handleScissorsClick(pos);
             return;
         }
-        if (!isDrawingPoly && !isDrawingRect) {
+        // В режимах выделения любое нажатие начинает новую независимую зону.
+        // Ручки существующих зон обрабатываются только в режиме «Сдвиг»;
+        // иначе нахлёст с соседней зоной мог ошибочно запускать её изменение.
+        if (currentTool === 'move' && !isDrawingPoly && !isDrawingRect) {
             for (let z of zones) {
                 if (!isZoneOnCurrentPage(z)) continue;
                 for (let h of getZoneHandles(z)) {

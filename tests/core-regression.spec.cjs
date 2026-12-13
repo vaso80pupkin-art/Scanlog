@@ -160,6 +160,55 @@ test.describe('Регрессии состояния проекта', () => {
     expect(result.polygonLouver).toMatchObject({ type: 'louver', isPoly: true, panelArt: null, louverArt: expect.any(String), needsManualGeometry: 1, dimensionSource: 'missing' });
   });
 
+  test('перекрывающийся контур создаёт независимую зону и не меняет старую', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      pages = [{ label: 1 }];
+      currentPageIndex = 0;
+      zones = [{
+        id: 'old-zone', type: 'panel', panelArt: 'K01-53N', louverArt: null,
+        x: 100, y: 100, w: 180, h: 180, realWidth: 1300, realHeight: 2900,
+        qty: 3, pg: 0
+      }];
+      img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+      canvas.width = 1000; canvas.height = 1000;
+      setTool('contour');
+      setContourShape('rect');
+      setContourMaterial('panel');
+      const rect = canvas.getBoundingClientRect();
+      const point = (x, y) => ({
+        clientX: rect.left + x * rect.width / canvas.width,
+        clientY: rect.top + y * rect.height / canvas.height,
+        pointerId: 41,
+        preventDefault() {}
+      });
+      handlePointerDown(point(150, 150));
+      const startedNewDrawing = isDrawingRect && !isResizing;
+      // В тестовом окружении холст может не иметь CSS-размеров, поэтому
+      // после проверки приоритета старта задаём координаты завершения явно.
+      startX = 150; startY = 150; currentX = 300; currentY = 300;
+      handlePointerUp(point(300, 300));
+      document.getElementById('inputRealWidth').value = '700';
+      document.getElementById('inputRealHeight').value = '800';
+      saveZone();
+      const old = zones.find(z => z.id === 'old-zone');
+      const newZone = zones.find(z => z.id !== 'old-zone');
+      return {
+        startedNewDrawing,
+        count: zones.length,
+        modalClosed: document.getElementById('modalOverlay').style.display !== 'block',
+        old: old && { panelArt: old.panelArt, realWidth: old.realWidth,
+          realHeight: old.realHeight, qty: old.qty, x: old.x, y: old.y, w: old.w, h: old.h },
+        newZone: newZone && { x: newZone.x, y: newZone.y, w: newZone.w, h: newZone.h }
+      };
+    });
+    expect(result.startedNewDrawing).toBe(true);
+    expect(result.count).toBe(2);
+    expect(result.modalClosed).toBe(true);
+    expect(result.old).toEqual({ panelArt: 'K01-53N', realWidth: 1300, realHeight: 2900, qty: 3, x: 100, y: 100, w: 180, h: 180 });
+    expect(result.newZone).toMatchObject({ x: 150, y: 150, w: 150, h: 150 });
+  });
+
   test('упрощение Автоконтура сохраняет ортогональные сегменты', async ({ page }) => {
     await openApp(page);
     const result = await page.evaluate(() => {
