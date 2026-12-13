@@ -15,6 +15,77 @@ test.describe('Регрессии состояния проекта', () => {
     expect(waste).toBe(0);
   });
 
+  test('ширина левой панели и высота правых областей меняются и сохраняются после перезагрузки', async ({ page }) => {
+    await openApp(page);
+    const sidebarResizer = page.locator('#sidebarResizer');
+    const invoiceResizer = page.locator('#canvasInvoiceResizer');
+    await expect(sidebarResizer).toBeVisible();
+    await expect(invoiceResizer).toBeVisible();
+    await expect(sidebarResizer).toHaveAttribute('aria-orientation', 'vertical');
+    await expect(invoiceResizer).toHaveAttribute('aria-orientation', 'horizontal');
+
+    const before = await page.evaluate(() => ({
+      sidebarWidth: document.getElementById('sidebar').getBoundingClientRect().width,
+      invoiceHeight: document.getElementById('invoicePanel').getBoundingClientRect().height
+    }));
+    let box = await sidebarResizer.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2);
+    await page.mouse.up();
+
+    box = await invoiceResizer.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 40);
+    await page.mouse.up();
+
+    const after = await page.evaluate(() => ({
+      sidebarWidth: document.getElementById('sidebar').getBoundingClientRect().width,
+      invoiceHeight: document.getElementById('invoicePanel').getBoundingClientRect().height,
+      saved: JSON.parse(localStorage.getItem(PANEL_LAYOUT_STORAGE_KEY))
+    }));
+    expect(after.sidebarWidth).toBeGreaterThan(before.sidebarWidth + 40);
+    expect(after.invoiceHeight).toBeGreaterThan(before.invoiceHeight + 20);
+    expect(after.saved.sidebarWidth).toBe(Math.round(after.sidebarWidth));
+    expect(after.saved.invoicePanelHeight).toBe(Math.round(after.invoiceHeight));
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#projectsView')).toBeVisible();
+    await page.locator('.project-card').first().click();
+    await expect(page.locator('#editorView')).toBeVisible();
+    const restored = await page.evaluate(() => ({
+      sidebarWidth: document.getElementById('sidebar').getBoundingClientRect().width,
+      invoiceHeight: document.getElementById('invoicePanel').getBoundingClientRect().height
+    }));
+    expect(restored.sidebarWidth).toBeCloseTo(after.sidebarWidth, 0);
+    expect(restored.invoiceHeight).toBeCloseTo(after.invoiceHeight, 0);
+  });
+
+  test('разделители показывают направленный курсор, подсветку и стрелку при наведении', async ({ page }) => {
+    await openApp(page);
+    for (const [selector, expectedCursor] of [
+      ['#sidebarResizer', 'col-resize'],
+      ['#canvasInvoiceResizer', 'row-resize']
+    ]) {
+      const resizer = page.locator(selector);
+      const before = await resizer.evaluate(element => getComputedStyle(element).backgroundColor);
+      await resizer.hover();
+      await expect.poll(() => resizer.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(before);
+      await expect.poll(() => resizer.evaluate(element => getComputedStyle(element, '::after').opacity)).toBe('1');
+      const hover = await resizer.evaluate(element => ({
+        cursor: getComputedStyle(element).cursor,
+        background: getComputedStyle(element).backgroundColor,
+        shadow: getComputedStyle(element).boxShadow,
+        arrowOpacity: getComputedStyle(element, '::after').opacity
+      }));
+      expect(hover.cursor).toBe(expectedCursor);
+      expect(hover.background).not.toBe(before);
+      expect(hover.shadow).not.toBe('none');
+      expect(hover.arrowOpacity).toBe('1');
+    }
+  });
+
   test('повреждённый список проектов не ломает запуск', async ({ page }) => {
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));

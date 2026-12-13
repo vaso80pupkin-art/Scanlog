@@ -102,7 +102,17 @@
         .btn-icon { background: transparent; border: none; cursor: pointer; font-size: 13px; padding: 4px; color: var(--danger); opacity: 0.7; }
         .btn-icon:hover { opacity: 1; transform: scale(1.1); }
         .btn-icon.copy { color: var(--accent); }
-        .workspace { flex-grow: 1; display: flex; flex-direction: column; position: relative; background: var(--bg-dark); overflow: hidden; height: 100vh; }
+        .workspace { flex-grow: 1; display: flex; flex-direction: column; position: relative; background: var(--bg-dark); overflow: hidden; height: 100vh; min-width: 0; }
+        .resizer-vertical, .resizer-horizontal { position: relative; z-index: 8; display: block; flex: 0 0 auto; background: var(--border); touch-action: none; user-select: none; outline: none; transition: background-color 0.12s ease, box-shadow 0.12s ease; }
+        .resizer-vertical { width: 10px; cursor: col-resize; }
+        .resizer-horizontal { height: 10px; cursor: row-resize; }
+        .resizer-vertical::after, .resizer-horizontal::after { position: absolute; z-index: 1; padding: 3px 5px; border: 1px solid var(--accent); border-radius: 5px; background: var(--bg-panel); color: var(--accent); box-shadow: 0 2px 8px var(--shadow); font-size: 14px; line-height: 1; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+        .resizer-vertical::after { content: '↔'; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+        .resizer-horizontal::after { content: '↕'; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+        .resizer-vertical:hover, .resizer-horizontal:hover, .resizer-vertical.dragging, .resizer-horizontal.dragging, .resizer-vertical:focus-visible, .resizer-horizontal:focus-visible { background: var(--accent); }
+        .resizer-vertical:hover, .resizer-vertical.dragging, .resizer-vertical:focus-visible { cursor: col-resize; box-shadow: 0 0 0 1px var(--accent), 0 0 14px var(--glow); }
+        .resizer-horizontal:hover, .resizer-horizontal.dragging, .resizer-horizontal:focus-visible { cursor: row-resize; box-shadow: 0 0 0 1px var(--accent), 0 0 14px var(--glow); }
+        .resizer-vertical:hover::after, .resizer-horizontal:hover::after, .resizer-vertical.dragging::after, .resizer-horizontal.dragging::after, .resizer-vertical:focus-visible::after, .resizer-horizontal:focus-visible::after { opacity: 1; }
         .top-bar { min-height: 60px; background: var(--bg-panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: flex-end; padding: 10px 20px; flex-shrink: 0; z-index: 5; box-shadow: 0 4px 15px var(--shadow); }
         .top-bar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; min-width: 0; }
         .top-bar-actions .btn-action { flex-shrink: 0; }
@@ -120,7 +130,7 @@
         .btn-danger { color: var(--danger); border-color: var(--danger); }
         .btn-danger:hover { background: var(--danger); color: #fff; box-shadow: 0 0 10px rgba(239, 68, 68, 0.4); }
         .learning-status { font-size: 11px; color: var(--text-muted); white-space: nowrap; padding: 0 4px; align-self: center; }
-        .canvas-container { flex-grow: 1; position: relative; display: flex; justify-content: center; align-items: center; overflow: hidden; padding: 20px; background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 20px 20px; }
+        .canvas-container { flex-grow: 1; min-height: 120px; position: relative; display: flex; justify-content: center; align-items: center; overflow: hidden; padding: 20px; background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 20px 20px; }
         .theme-brand .canvas-container { background-color: var(--bg-dark); background-image: var(--brand-logo-bg), radial-gradient(var(--border) 1px, transparent 1px); background-size: 60% auto, 20px 20px; background-position: center center, top left; background-repeat: no-repeat, repeat; }
         .floating-tools-wrapper { position: absolute; top: 20px; left: 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; z-index: 30; cursor: grab; touch-action: none; user-select: none; transform: scale(var(--tool-panel-scale, 1)); transform-origin: top left; }
         .floating-tools-wrapper.dragging { cursor: grabbing; }
@@ -300,6 +310,7 @@
         }
         @media print {
             #projectsView, .sidebar, .top-bar, .workspace-hint, .zoom-controls, .save-indicator, .theme-switcher, .floating-tools-wrapper, .mobile-menu-btn { display: none !important; }
+            .resizer-vertical, .resizer-horizontal { display: none !important; }
             .page-counter, .page-arrow, .page-strip { display: none !important; }
             #editorView { display: block !important; height: auto; }
             .workspace, .invoice-panel { display: block; height: auto; border: none; box-shadow: none; background: #fff; color: #000; }
@@ -373,7 +384,6 @@
         .training-negative { color:var(--danger,#ef4444); }
         .training-confirmed { color:var(--success,#22c55e); font-weight:700; padding:0 7px; }
         @media screen { @supports (height: 100dvh) { body, #editorView, .sidebar, .workspace { height: 100dvh; } } }
-        .resizer-vertical, .resizer-horizontal { display: none; }
     </style>
 </head>
 <body>
@@ -483,6 +493,8 @@
             </div>
         </div>
 
+        <div class="resizer-vertical" id="sidebarResizer" role="separator" aria-orientation="vertical" aria-label="Ширина левой панели" aria-valuemin="260" aria-valuemax="800" tabindex="0" title="Перетащите, чтобы изменить ширину левой панели"></div>
+
         <div class="workspace">
             <div class="top-bar">
                 <button class="mobile-menu-btn" onclick="toggleSidebar()"><i class="fas fa-bars"></i></button>
@@ -583,6 +595,7 @@
                     </div>
                 </div>
             </div>
+            <div class="resizer-horizontal" id="canvasInvoiceResizer" role="separator" aria-orientation="horizontal" aria-label="Размер холста и таблицы" aria-valuemin="150" tabindex="0" title="Перетащите, чтобы изменить высоту холста и таблицы"></div>
             <div class="invoice-panel" id="invoicePanel">
                 <div class="print-header">
                     <h2>Товарищество с ограниченной ответственностью "ForOne.kz"</h2>
@@ -906,6 +919,7 @@
     const ZOOM_STORAGE_KEY = 'forone_zoom_preference';
     const ZOOM_CONTROLS_POSITION_STORAGE_KEY = 'forone_zoom_controls_position';
     const PAGE_STRIP_POSITION_STORAGE_KEY = 'forone_page_strip_position';
+    const PANEL_LAYOUT_STORAGE_KEY = 'forone_panel_layout';
     let zoomSaveTimeout = null;
     let panX = 0, panY = 0;
     let isPanning = false, startPanX = 0, startPanY = 0, initialPanX = 0, initialPanY = 0;
@@ -919,6 +933,8 @@
     let suppressZoomControlsClick = false;
     let pageStripDrag = null;
     let suppressPageStripClick = false;
+    let panelLayoutPreferences = { sidebarWidth: null, invoicePanelHeight: null };
+    let panelResizeDrag = null;
     let manualItems = [];
     let rowCounter = 0;
     let saveTimeout = null, saveIndicatorTimeout = null, lastSaveIndicatorShow = 0, wasteDebounce = null;
@@ -2119,6 +2135,148 @@
         restorePageStripPosition();
     }
 
+    /* ============ РАЗМЕРЫ ОСНОВНЫХ ОБЛАСТЕЙ ============ */
+    function panelLayoutIsDesktop() { return window.innerWidth > 900; }
+    function getSidebarWidthBounds() {
+        const editor = document.getElementById('editorView');
+        const availableWidth = editor?.clientWidth || window.innerWidth;
+        return { min: 260, max: Math.max(260, Math.min(800, availableWidth - 330)) };
+    }
+    function getInvoiceHeightBounds() {
+        const workspace = document.querySelector('.workspace');
+        const topBar = document.querySelector('.top-bar');
+        const hint = document.querySelector('.workspace-hint');
+        const resizer = document.getElementById('canvasInvoiceResizer');
+        const availableHeight = workspace?.clientHeight || window.innerHeight;
+        const otherHeight = (topBar?.offsetHeight || 60) + (hint?.offsetHeight || 42) + (resizer?.offsetHeight || 10) + 120;
+        return { min: 150, max: Math.max(150, availableHeight - otherHeight) };
+    }
+    function applySidebarPanelWidth(value, updatePreference = true) {
+        const sidebar = document.getElementById('sidebar');
+        const resizer = document.getElementById('sidebarResizer');
+        if (!sidebar) return 400;
+        const bounds = getSidebarWidthBounds();
+        const numeric = Number(value);
+        const width = Math.round(Math.max(bounds.min, Math.min(bounds.max, Number.isFinite(numeric) ? numeric : 400)));
+        sidebar.style.width = `${width}px`;
+        sidebar.style.flexBasis = `${width}px`;
+        if (updatePreference) panelLayoutPreferences.sidebarWidth = width;
+        if (resizer) {
+            resizer.setAttribute('aria-valuemin', String(bounds.min));
+            resizer.setAttribute('aria-valuemax', String(bounds.max));
+            resizer.setAttribute('aria-valuenow', String(width));
+        }
+        return width;
+    }
+    function applyInvoicePanelHeight(value, updatePreference = true) {
+        const invoice = document.getElementById('invoicePanel');
+        const resizer = document.getElementById('canvasInvoiceResizer');
+        if (!invoice) return 0;
+        const bounds = getInvoiceHeightBounds();
+        const numeric = Number(value);
+        const height = Math.round(Math.max(bounds.min, Math.min(bounds.max, Number.isFinite(numeric) ? numeric : bounds.min)));
+        invoice.style.height = `${height}px`;
+        if (updatePreference) panelLayoutPreferences.invoicePanelHeight = height;
+        if (resizer) {
+            resizer.setAttribute('aria-valuemin', String(bounds.min));
+            resizer.setAttribute('aria-valuemax', String(bounds.max));
+            resizer.setAttribute('aria-valuenow', String(height));
+        }
+        return height;
+    }
+    function savePanelLayoutPreferences() {
+        const sidebar = document.getElementById('sidebar');
+        const invoice = document.getElementById('invoicePanel');
+        const sidebarWidth = Number.isFinite(panelLayoutPreferences.sidebarWidth)
+            ? panelLayoutPreferences.sidebarWidth : (sidebar?.getBoundingClientRect().width || 400);
+        const invoicePanelHeight = Number.isFinite(panelLayoutPreferences.invoicePanelHeight)
+            ? panelLayoutPreferences.invoicePanelHeight : (invoice?.getBoundingClientRect().height || Math.round(window.innerHeight * 0.35));
+        panelLayoutPreferences = { sidebarWidth: Math.round(sidebarWidth), invoicePanelHeight: Math.round(invoicePanelHeight) };
+        try { localStorage.setItem(PANEL_LAYOUT_STORAGE_KEY, JSON.stringify(panelLayoutPreferences)); } catch (_) {}
+    }
+    function restorePanelLayout() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(PANEL_LAYOUT_STORAGE_KEY) || 'null');
+            if (saved && typeof saved === 'object') {
+                panelLayoutPreferences = {
+                    sidebarWidth: Number.isFinite(saved.sidebarWidth) ? saved.sidebarWidth : null,
+                    invoicePanelHeight: Number.isFinite(saved.invoicePanelHeight) ? saved.invoicePanelHeight : null
+                };
+            }
+        } catch (_) {}
+        applyStoredPanelLayout();
+    }
+    function applyStoredPanelLayout() {
+        const sidebar = document.getElementById('sidebar');
+        const invoice = document.getElementById('invoicePanel');
+        if (!panelLayoutIsDesktop()) {
+            if (sidebar) { sidebar.style.width = ''; sidebar.style.flexBasis = ''; }
+            if (invoice) invoice.style.height = '';
+            return;
+        }
+        if (Number.isFinite(panelLayoutPreferences.sidebarWidth)) applySidebarPanelWidth(panelLayoutPreferences.sidebarWidth, false);
+        if (Number.isFinite(panelLayoutPreferences.invoicePanelHeight)) applyInvoicePanelHeight(panelLayoutPreferences.invoicePanelHeight, false);
+    }
+    function initPanelResizers() {
+        const vertical = document.getElementById('sidebarResizer');
+        const horizontal = document.getElementById('canvasInvoiceResizer');
+        if (!vertical || !horizontal) return;
+        restorePanelLayout();
+        const beginResize = (handle, type, event) => {
+            if (!panelLayoutIsDesktop() || (event.button !== undefined && event.button !== 0) || event.isPrimary === false) return;
+            event.preventDefault();
+            panelResizeDrag = { pointerId: event.pointerId, type, handle };
+            handle.classList.add('dragging');
+            handle.setPointerCapture?.(event.pointerId);
+        };
+        vertical.addEventListener('pointerdown', event => beginResize(vertical, 'sidebar', event));
+        horizontal.addEventListener('pointerdown', event => beginResize(horizontal, 'invoice', event));
+        const moveResize = event => {
+            if (!panelResizeDrag || event.pointerId !== panelResizeDrag.pointerId) return;
+            const handle = panelResizeDrag.handle;
+            if (panelResizeDrag.type === 'sidebar') {
+                const editorLeft = document.getElementById('editorView').getBoundingClientRect().left;
+                applySidebarPanelWidth(event.clientX - editorLeft - handle.getBoundingClientRect().width / 2);
+            } else {
+                const workspace = document.querySelector('.workspace');
+                const hint = document.querySelector('.workspace-hint');
+                const workspaceBottom = workspace.getBoundingClientRect().bottom;
+                const invoiceBottom = workspaceBottom - (hint?.getBoundingClientRect().height || 0);
+                const dividerTop = event.clientY - handle.getBoundingClientRect().height / 2;
+                applyInvoicePanelHeight(invoiceBottom - dividerTop);
+            }
+            event.preventDefault();
+        };
+        const finishResize = event => {
+            if (!panelResizeDrag || (event.pointerId !== undefined && event.pointerId !== panelResizeDrag.pointerId)) return;
+            const { handle } = panelResizeDrag;
+            handle.classList.remove('dragging');
+            handle.releasePointerCapture?.(panelResizeDrag.pointerId);
+            panelResizeDrag = null;
+            savePanelLayoutPreferences();
+        };
+        [vertical, horizontal].forEach(handle => {
+            handle.addEventListener('pointermove', moveResize);
+            handle.addEventListener('pointerup', finishResize);
+            handle.addEventListener('pointercancel', finishResize);
+        });
+        vertical.addEventListener('keydown', event => {
+            if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+            event.preventDefault();
+            const current = vertical.getAttribute('aria-valuenow') || document.getElementById('sidebar').getBoundingClientRect().width;
+            applySidebarPanelWidth(Number(current) + (event.key === 'ArrowRight' ? 20 : -20));
+            savePanelLayoutPreferences();
+        });
+        horizontal.addEventListener('keydown', event => {
+            if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+            event.preventDefault();
+            const current = horizontal.getAttribute('aria-valuenow') || document.getElementById('invoicePanel').getBoundingClientRect().height;
+            applyInvoicePanelHeight(Number(current) + (event.key === 'ArrowUp' ? 20 : -20));
+            savePanelLayoutPreferences();
+        });
+        window.addEventListener('resize', applyStoredPanelLayout);
+    }
+
     /* ============ ИНИЦИАЛИЗАЦИЯ ============ */
     const forOneInit = async () => {
         canvas = document.getElementById('canvas');
@@ -2133,6 +2291,7 @@
         initToolPanelDrag();
         initZoomControlsDrag();
         initPageStripDrag();
+        initPanelResizers();
         canvas.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             if (isDrawingPoly || isDrawingRect) cancelZone();
