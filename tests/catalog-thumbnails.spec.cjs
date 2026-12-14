@@ -47,3 +47,40 @@ test('все миниатюры каталога загружаются; отс�
   await expect(page.locator('#catLb')).toBeVisible();
   await expect(page.locator('#clbI')).not.toHaveCSS('background-image', 'none');
 });
+
+test('каталог фиксирует поля управления и прокручивает только панели', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#editorView')).toBeVisible();
+  await page.evaluate(() => catOpen());
+
+  const closeButtons = page.locator('#catM .cat-close-button');
+  await expect(closeButtons).toHaveCount(2);
+  await expect(closeButtons.first()).toContainText('Закрыть');
+  await expect(closeButtons.last()).toContainText('Закрыть');
+
+  const before = await page.evaluate(() => ({
+    headerTop: document.querySelector('#catM .cath').getBoundingClientRect().top,
+    footerBottom: document.querySelector('#catM .cat-footer').getBoundingClientRect().bottom,
+    listClientHeight: document.getElementById('catG').clientHeight,
+    listScrollHeight: document.getElementById('catG').scrollHeight
+  }));
+  expect(before.listScrollHeight).toBeGreaterThan(before.listClientHeight);
+
+  const after = await page.evaluate(() => {
+    const list = document.getElementById('catG');
+    list.scrollTop = list.scrollHeight;
+    return {
+      scrollTop: list.scrollTop,
+      headerTop: document.querySelector('#catM .cath').getBoundingClientRect().top,
+      footerBottom: document.querySelector('#catM .cat-footer').getBoundingClientRect().bottom
+    };
+  });
+  expect(after.scrollTop).toBeGreaterThan(0);
+  expect(after.headerTop).toBe(before.headerTop);
+  expect(after.footerBottom).toBe(before.footerBottom);
+
+  await closeButtons.first().hover();
+  await expect.poll(() => closeButtons.first().evaluate(el => getComputedStyle(el).color)).toBe('rgb(239, 68, 68)');
+  await closeButtons.last().hover();
+  await expect.poll(() => closeButtons.last().evaluate(el => getComputedStyle(el).color)).toBe('rgb(239, 68, 68)');
+});

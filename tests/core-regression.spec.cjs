@@ -15,6 +15,44 @@ test.describe('Регрессии состояния проекта', () => {
     expect(waste).toBe(0);
   });
 
+  test('кнопки истории находятся слева и сохраняют работу undo/redo', async ({ page }) => {
+    await openApp(page);
+    const history = page.locator('.top-bar-history');
+    const actions = page.locator('.top-bar-actions');
+    await expect(history).toBeVisible();
+    await expect(history.locator('#btnUndo')).toBeVisible();
+    await expect(history.locator('#btnRedo')).toBeVisible();
+    await expect(actions.locator('#btnUndo')).toHaveCount(0);
+    await expect(actions.locator('#btnRedo')).toHaveCount(0);
+
+    const layout = await page.evaluate(() => ({
+      historyLeft: document.querySelector('.top-bar-history').getBoundingClientRect().left,
+      actionsLeft: document.querySelector('.top-bar-actions').getBoundingClientRect().left,
+      topBarLeft: document.querySelector('.top-bar').getBoundingClientRect().left
+    }));
+    expect(layout.historyLeft).toBeGreaterThanOrEqual(layout.topBarLeft);
+    expect(layout.historyLeft).toBeLessThan(layout.actionsLeft);
+
+    await page.evaluate(() => {
+      zones = [];
+      undoStack = [];
+      redoStack = [];
+      pushHistory();
+      zones = [{ id: 'history-zone', type: 'panel', x: 10, y: 10, w: 100, h: 100, realWidth: 1000, realHeight: 2000, qty: 1, pg: 0 }];
+      updateUndoRedoButtons();
+    });
+    await expect(page.locator('#btnUndo')).toBeEnabled();
+    await expect(page.locator('#btnRedo')).toBeDisabled();
+    await page.locator('#btnUndo').click();
+    await expect.poll(() => page.evaluate(() => zones.length)).toBe(0);
+    await expect(page.locator('#btnUndo')).toBeDisabled();
+    await expect(page.locator('#btnRedo')).toBeEnabled();
+    await page.locator('#btnRedo').click();
+    await expect.poll(() => page.evaluate(() => zones.length)).toBe(1);
+    await expect(page.locator('#btnUndo')).toBeEnabled();
+    await expect(page.locator('#btnRedo')).toBeDisabled();
+  });
+
   test('клавиша Delete удаляет подсвеченную область, но не срабатывает в поле ввода', async ({ page }) => {
     await openApp(page);
     await page.evaluate(() => {
