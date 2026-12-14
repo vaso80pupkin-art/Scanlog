@@ -87,6 +87,7 @@
         .zone-item:hover, .zone-item.hovered { background: var(--bg-input); border-left-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
         .zone-badge { padding: 3px 6px; border-radius: 4px; font-weight: 700; font-size: 10px; }
         .badge-panel { background: var(--glow); color: var(--accent); }
+        .zone-panel-thumb { width: 24px; height: 28px; flex: 0 0 24px; object-fit: cover; border: 1px solid var(--border); border-radius: 3px; background: var(--bg-input); vertical-align: middle; }
         .zone-article { color: var(--text-main); font-size: 11px; font-weight: 700; overflow-wrap: anywhere; }
         .zone-dimensions { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
         .dim-input { width: 44px; min-width: 44px; max-width: none; flex: 0 0 auto; box-sizing: border-box; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); text-align: center; padding: 4px; border-radius: 4px; font-size: 16px; }
@@ -4218,9 +4219,17 @@
         if (selected && !options.has(selected)) options.set(selected, `${selected} (текущий артикул)`);
         return Array.from(options, ([art, label]) => `<option value="${esc(art)}" ${art === selected ? 'selected' : ''}>${esc(label)}</option>`).join('');
     }
+    function zonePanelThumbnail(z) {
+        if (!z || z.type !== 'panel' || !z.panelArt || typeof thumbUrl !== 'function') return '';
+        const url = thumbUrl(z.panelArt);
+        if (!url) return '';
+        return `<img class="zone-panel-thumb" src="${esc(url)}" alt="" title="${esc(z.panelArt)}" onerror="this.style.display='none'">`;
+    }
     function changeZoneArticle(i, value) {
         const z = zones[i];
         if (!z) return;
+        const picker = document.getElementById('zoneArticle' + i + 'Picker');
+        if (picker) closeSearchablePicker(picker);
         pushHistory();
         const art = String(value || '').trim();
         if (z.type === 'louver') {
@@ -4254,6 +4263,7 @@
                     <div style="display:flex; align-items:center; gap:5px; margin-bottom:4px;">
                         <span style="cursor:pointer" onclick="toggleZoneType(${i}); event.stopPropagation();" title="Нажмите: панель ⇄ лувер" class="zone-badge ${z.type === 'panel' ? 'badge-panel' : (z.type === 'louver' ? 'badge-louver' : 'badge-panel')}">${z.type === 'panel' ? 'ПАНЕЛЬ' : (z.type === 'louver' ? 'ЛУВЕР' : 'ДИАГОНАЛЬ')}</span>
                         <span style="font-weight:bold; color:var(--text-muted); font-size:10px;">№${i + 1}</span>
+                        ${zonePanelThumbnail(z)}
                         ${pages.length > 1 ? `<span class="page-badge" title="Страница ${zonePageIndex(z) + 1}">стр. ${zonePageIndex(z) + 1}</span>` : ''}
                         ${z.auto ? '<i class="fas fa-wand-magic-sparkles" style="font-size:10px; color:var(--text-muted);" title="Распознано автоматически: при повторном распознавании обновится, правки сохранятся"></i>' : ''}
                         ${z.learningPrediction === 'not-panel' ? '<span class="learning-verdict learning-negative" title="Обучающая модель считает эту область похожей на отмеченные «не панель». Область оставлена в подсчёте до вашей проверки.">ПРОВЕРИТЬ: не панель?</span>' : (z.learningPrediction === 'panel' ? '<span class="learning-verdict learning-positive" title="Обучающая модель нашла сходство с положительными примерами.">СОВПАДЕНИЕ</span>' : (z.learningPrediction === 'review' ? '<span class="learning-verdict learning-review" title="Примеры дают неоднозначный результат; автоматическое решение не принято.">НЕОДНОЗНАЧНО</span>' : ''))}

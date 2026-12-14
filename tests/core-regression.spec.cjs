@@ -742,13 +742,24 @@ test.describe('Регрессии состояния проекта', () => {
       search.value = 'H091';
       filterSearchableSelect('zoneArticle0');
       const visible = [...document.querySelectorAll('#zoneArticle0Options .searchable-select-option')].map(item => item.textContent);
-      chooseSearchableOption('zoneArticle0', 'H091-Y');
-      return { visible, selected: zones[0].panelArt, pickerOpen: document.getElementById('zoneArticle0Picker')?.classList.contains('open'), floating };
+      document.querySelector('#zoneArticle0Options .searchable-select-option')?.click();
+      const thumbnail = document.querySelector('#zone-item-search-zone .zone-panel-thumb');
+      return {
+        visible,
+        selected: zones[0].panelArt,
+        pickerOpen: document.getElementById('zoneArticle0Picker')?.classList.contains('open'),
+        floating,
+        floatingAfter: [...document.querySelectorAll('.searchable-select-menu-floating')].length,
+        thumbnail: thumbnail ? { width: thumbnail.getBoundingClientRect().width, height: thumbnail.getBoundingClientRect().height, src: thumbnail.getAttribute('src') } : null
+      };
     });
     expect(result.visible.some(text => text.includes('H091-Y'))).toBe(true);
     expect(result.selected).toBe('H091-Y');
     expect(result.pickerOpen).toBe(false);
     expect(result.floating).toBe(true);
+    expect(result.floatingAfter).toBe(0);
+    expect(result.thumbnail).toMatchObject({ width: 24, height: 28 });
+    expect(result.thumbnail.src).toContain('H091-Y');
   });
 
   test('ручная цена основной строки сохраняется после пересчёта', async ({ page }) => {
