@@ -3076,6 +3076,7 @@
         p.texts = await pdfPageTexts(page, viewport, 1, 0);
         p.role = normalizePageRole(p.role, p.texts);
         await page.render({ canvasContext: context, viewport: viewport }).promise;
+        enhancePageCanvas(cvs);
         p.dataUrl = cvs.toDataURL('image/jpeg', 0.85);
         p.w = cvs.width; p.h = cvs.height;
         p.missing = false;
@@ -3351,9 +3352,51 @@
         document.querySelectorAll('#pdfThumbnails input[type="checkbox"]').forEach(cb => cb.checked = checked);
         updatePdfSelection();
     }
+    function enhancePageCanvas(sourceCanvas) {
+        if (!sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) return sourceCanvas;
+        const context = sourceCanvas.getContext('2d', { willReadFrequently: true });
+        if (!context) return sourceCanvas;
+        const image = context.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height);
+        const source = new Uint8ClampedArray(image.data);
+        const width = sourceCanvas.width;
+        const height = sourceCanvas.height;
+        const contrast = 1.08;
+        const sharpen = 0.35;
+        const clamp = value => Math.max(0, Math.min(255, value));
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const index = (y * width + x) * 4;
+                for (let channel = 0; channel < 3; channel++) {
+                    const original = source[index + channel];
+                    let value = (original - 128) * contrast + 128;
+                    if (x > 0 && x < width - 1 && y > 0 && y < height - 1) {
+                        const neighbours = [
+                            source[index - 4 + channel], source[index + 4 + channel],
+                            source[index - width * 4 + channel], source[index + width * 4 + channel]
+                        ];
+                        const average = neighbours.reduce((sum, item) => sum + item, 0) / neighbours.length;
+                        value += (original - average) * sharpen;
+                    }
+                    image.data[index + channel] = clamp(value);
+                }
+            }
+        }
+        context.putImageData(image, 0, 0);
+        return sourceCanvas;
+    }
+    function createEnhancedRecognitionCanvas(source, width, height) {
+        const result = document.createElement('canvas');
+        result.width = Math.max(1, Math.round(width));
+        result.height = Math.max(1, Math.round(height));
+        const context = result.getContext('2d', { willReadFrequently: true });
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, result.width, result.height);
+        context.drawImage(source, 0, 0, result.width, result.height);
+        return enhancePageCanvas(result);
+    }
     function pdfScale(page) {
         const v = page.getViewport({ scale: 1 });
-        return Math.min(2, 3000 / Math.max(v.width, v.height));
+        return Math.min(2.4, 3600 / Math.max(v.width, v.height));
     }
     async function loadSelectedPdfPages() {
         try { await loadSelectedPdfPagesImpl(); } catch (err) {
@@ -5590,7 +5633,7 @@
         o.arts = o.materials.filter(item => item.type === 'panel').map(item => item.art);
         return o;
     }
-    async function ocrDigits(W, H) {
+    async function ocrDigits(W, H, sourceCanvas = null) {
         if (!window.Tesseract) await new Promise((ok, no) => {
             const s = document.createElement('script');
             s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
@@ -5600,7 +5643,8 @@
         await w.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '11' });
         const ocrScale = 1;
         const c1 = document.createElement('canvas'); c1.width = W * ocrScale; c1.height = H * ocrScale;
-        const x1 = c1.getContext('2d'); x1.fillStyle = '#fff'; x1.fillRect(0, 0, c1.width, c1.height); x1.drawImage(img, 0, 0, c1.width, c1.height);
+        const source = sourceCanvas || img;
+        const x1 = c1.getContext('2d'); x1.fillStyle = '#fff'; x1.fillRect(0, 0, c1.width, c1.height); x1.drawImage(source, 0, 0, c1.width, c1.height);
         const c2 = document.createElement('canvas'); c2.width = H * ocrScale; c2.height = W * ocrScale;
         const x2 = c2.getContext('2d'); x2.translate(c2.width, 0); x2.rotate(Math.PI / 2); x2.drawImage(c1, 0, 0);
         const a = (await w.recognize(c1)).data.words || [], b = (await w.recognize(c2)).data.words || [];
@@ -5628,6 +5672,7 @@
         }
         try {
             const W = img.width, H = img.height;
+            const recognitionCanvas = createEnhancedRecognitionCanvas(img, W, H);
             const pageRecord = pages[detectionPageIndex];
             const geometryVersion = detectPanelRects.geometryVersion || 1;
             const cachedRects = pageRecord && Array.isArray(pageRecord.geometryRects) && pageRecord.geometryVersion === geometryVersion
@@ -5635,9 +5680,7 @@
                 : null;
             let rects = cachedRects;
             if (!rects) {
-                const cvs = document.createElement('canvas'); cvs.width = W; cvs.height = H;
-                const c = cvs.getContext('2d', { willReadFrequently: true });
-                c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H); c.drawImage(img, 0, 0);
+                const c = recognitionCanvas.getContext('2d', { willReadFrequently: true });
                 rects = detectPanelRects(c.getImageData(0, 0, W, H), W, H);
                 if (pageRecord) {
                     pageRecord.geometryRects = rects.map(r => ({ ...r }));
@@ -5705,7 +5748,7 @@
                 }
             }
             if (!scale) {
-                try { await ocrDigits(W, H); scale = scaleFromTexts(rects); how = 'OCR цифр'; } catch (e) { console.warn('OCR:', e); }
+                try { await ocrDigits(W, H, recognitionCanvas); scale = scaleFromTexts(rects); how = 'OCR цифр'; } catch (e) { console.warn('OCR:', e); }
             }
             if (!scale) {
                 const widest = rects.reduce((a, b) => b.w > a.w ? b : a);
