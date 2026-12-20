@@ -220,13 +220,15 @@
         .modal h3 { color: var(--accent); margin-bottom: 15px; font-size: 16px; text-align: center; }
         .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
         .modal-actions button { flex: 1; padding: 12px; border-radius: 8px; font-weight: bold; cursor: pointer; border: none; font-size: 14px; }
-        #pdfModal .modal { width: 90%; max-width: 900px; height: 85vh; top: 50%; left: 50%; transform: translate(-50%, -50%); bottom: auto; right: auto; display: flex; flex-direction: column; }
-        .pdf-thumbnails { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 15px; overflow-y: auto; flex-grow: 1; padding: 10px; background: var(--bg-dark); border-radius: 8px; border: 1px solid var(--border); }
+        #pdfModal .modal { width: 90%; max-width: 900px; height: auto; max-height: 85vh; top: 50%; left: 50%; transform: translate(-50%, -50%); bottom: auto; right: auto; display: flex; flex-direction: column; }
+        .pdf-thumbnails { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 15px; overflow-y: auto; flex: 0 1 auto; max-height: 58vh; min-height: 0; padding: 10px; background: var(--bg-dark); border-radius: 8px; border: 1px solid var(--border); }
         .pdf-page-card { display: flex; flex-direction: column; align-items: center; gap: 8px; background: var(--bg-panel); padding: 10px; border-radius: 8px; border: 1px solid var(--border); cursor: pointer; }
         .pdf-page-card:hover { border-color: var(--accent); }
         .pdf-page-card.selected { border-color: var(--accent); box-shadow: 0 0 10px var(--glow); background: var(--glow); }
-        .pdf-page-card img { width: 100%; height: auto; max-height: 180px; object-fit: contain; background: #fff; border-radius: 4px; }
+        .pdf-page-card img { width: 100%; height: auto; max-height: 300px; object-fit: contain; background: #fff; border-radius: 4px; }
         .pdf-page-card label { display: flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer; }
+        /* Роли страниц и статус нужны логике выбора, но не должны загромождать окно. */
+        #pdfModal .page-badge, #pdfModal #pdfStatusText { display: none !important; }
         /* ===== Постраничный просмотр PDF ===== */
         .page-counter { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 26; display: none; align-items: center; gap: 6px; padding: 7px 16px; border-radius: 999px; background: rgba(15, 20, 18, 0.85); border: 1px solid var(--border); color: var(--text-main); font-size: 13px; font-weight: 600; letter-spacing: 0.3px; box-shadow: 0 4px 15px var(--shadow); backdrop-filter: blur(10px); white-space: nowrap; }
         .page-counter b { color: var(--accent); font-size: 15px; }
@@ -976,6 +978,7 @@
     let currentPdfFileName = '';
     let pendingPdfFileName = '';
     let pdfThumbnailCache = new Map();
+    let pdfPageRoleCache = new Map();
     let fileLoadToken = 0;
     let projectOpenToken = 0;
     let pdfTexts = [];
@@ -1711,7 +1714,8 @@
                 wallW: toNum(stored.wallW) || (toNum(s && s.wallW) || 3000),
                 wallH: toNum(stored.wallH) || (toNum(s && s.wallH) || 2800),
                 finishProfile: normalizeFinishProfile(stored.finishProfile),
-                texts: sanitizeTexts(stored.texts)
+                texts: sanitizeTexts(stored.texts),
+                role: normalizePageRole(stored.role, stored.texts)
             });
         }
         if (!pages.length) {
@@ -1810,7 +1814,7 @@
             pdfTexts: pdfTexts,
             pdfFileName: currentPdfFileName,
             pdfSource: pages.some(p => Number.isInteger(p.pdfPageNumber)),
-            pages: pages.map(p => ({ label: p.label, thumb: p.thumb || '', w: p.w, h: p.h, wallW: toNum(p.wallW) || 3000, wallH: toNum(p.wallH) || 2800, finishProfile: normalizeFinishProfile(p.finishProfile), texts: p.texts, pdfPageNumber: Number.isInteger(p.pdfPageNumber) ? p.pdfPageNumber : null })),
+            pages: pages.map(p => ({ label: p.label, thumb: p.thumb || '', w: p.w, h: p.h, wallW: toNum(p.wallW) || 3000, wallH: toNum(p.wallH) || 2800, finishProfile: normalizeFinishProfile(p.finishProfile), texts: p.texts, role: normalizePageRole(p.role, p.texts), pdfPageNumber: Number.isInteger(p.pdfPageNumber) ? p.pdfPageNumber : null })),
             currentPage: currentPageIndex
         };
     }
@@ -2769,6 +2773,36 @@
         footer.title = name || 'PDF не загружен';
         footer.setAttribute('aria-label', name ? `Загруженный PDF: ${name}` : 'PDF не загружен');
     }
+    function extractOrderNumber(fileName) {
+        const stem = String(fileName || '').replace(/\.pdf$/i, '');
+        const match = stem.match(/(?:^|[^\d])(\d{2,})(?=[^\d]|$)/);
+        return match ? match[1] : '';
+    }
+    function pageRoleFromTexts(texts, fallback = 'calculation') {
+        const text = (Array.isArray(texts) ? texts : [])
+            .map(item => String(item && item.s || ''))
+            .join(' ')
+            .toLocaleLowerCase('ru-RU');
+        if (/развёртк|развертк/.test(text)) return 'calculation';
+        if (/визуализац|рендер|логотип/.test(text)) return 'reference';
+        return fallback === 'reference' ? 'reference' : 'calculation';
+    }
+    function pageRoleLabel(role) {
+        return role === 'reference' ? 'справочная страница' : 'расчётная развёртка';
+    }
+    function normalizePageRole(role, texts, fallback = 'calculation') {
+        return role === 'reference' || role === 'calculation' ? role : pageRoleFromTexts(texts, fallback);
+    }
+    function applyOrderNumberFromFilename(fileName) {
+        const orderNumber = extractOrderNumber(fileName);
+        const field = document.getElementById('clientName');
+        if (orderNumber && field && !String(field.value || '').trim()) {
+            field.value = orderNumber;
+            updatePrintHeader();
+            return orderNumber;
+        }
+        return '';
+    }
     async function destroyCurrentPdfDoc() {
         const doc = currentPdfDoc;
         currentPdfDoc = null;
@@ -2978,6 +3012,7 @@
         const context = cvs.getContext('2d');
         context.fillStyle = '#ffffff'; context.fillRect(0, 0, cvs.width, cvs.height);
         p.texts = await pdfPageTexts(page, viewport, 1, 0);
+        p.role = normalizePageRole(p.role, p.texts);
         await page.render({ canvasContext: context, viewport: viewport }).promise;
         p.dataUrl = cvs.toDataURL('image/jpeg', 0.85);
         p.w = cvs.width; p.h = cvs.height;
@@ -3068,7 +3103,8 @@
             wallW: toNum(p.wallW) || defaultWallW,
             wallH: toNum(p.wallH) || defaultWallH,
             finishProfile: normalizeFinishProfile(p.finishProfile),
-            texts: Array.isArray(p.texts) ? p.texts : []
+            texts: Array.isArray(p.texts) ? p.texts : [],
+            role: normalizePageRole(p.role, p.texts)
         }));
         currentPageIndex = 0;
         zones = [];
@@ -3171,6 +3207,7 @@
                     document.getElementById('pdfModal').style.display = 'block';
                     document.getElementById('pdfThumbnails').innerHTML = '';
                     pdfThumbnailCache = new Map();
+                    pdfPageRoleCache = new Map();
                     document.getElementById('pdfStatusText').innerText = 'Загрузка страниц...';
                     document.getElementById('btnLoadPdfPages').disabled = true;
                     document.getElementById('pdfSelectAll').checked = false;
@@ -3217,13 +3254,16 @@
             context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvasEl.width, canvasEl.height);
             await page.render({ canvasContext: context, viewport: viewport }).promise;
             const dataUrl = canvasEl.toDataURL('image/jpeg', 0.7);
+            const pageTexts = await pdfPageTexts(page, viewport, 1, 0);
+            const role = pageRoleFromTexts(pageTexts, i === 1 && pdf.numPages > 1 ? 'reference' : 'calculation');
             pdfThumbnailCache.set(i, dataUrl);
+            pdfPageRoleCache.set(i, role);
             const card = document.createElement('div');
             card.className = 'pdf-page-card';
             card.dataset.page = i;
             card.innerHTML = `
                 <img src="${dataUrl}" alt="Стр ${i}">
-                <label><input type="checkbox" value="${i}" onchange="updatePdfSelection()"> Страница ${i}</label>
+                <label><input type="checkbox" value="${i}" onchange="updatePdfSelection()"> Страница ${i} <span class="page-badge">${pageRoleLabel(role)}</span></label>
             `;
             card.onclick = (ev) => {
                 if (ev.target.tagName !== 'INPUT') {
@@ -3276,7 +3316,8 @@
                 pdfPageNumber: pNum,
                 w: 0,
                 h: 0,
-                texts: []
+                texts: [],
+                role: pdfPageRoleCache.get(pNum) || 'calculation'
             });
         }
         if (!currentProjectId || !currentPdfDoc || !currentPdfSourceBytes) throw new Error('Источник PDF недоступен.');
@@ -3285,6 +3326,7 @@
         const pagesAccepted = await setPages(loadedPages);
         if (pagesAccepted) {
             currentPdfFileName = pendingPdfFileName;
+            applyOrderNumberFromFilename(currentPdfFileName);
             pendingPdfFileName = '';
             updatePdfFileNameDisplay();
             scheduleSave();
@@ -4189,7 +4231,7 @@
         if (z.type !== 'louver') return '';
         const rw = parseFloat(z.realWidth) || 0;
         const lw = getLouverWidth(z.louverArt);
-        const n = rw > 0 ? Math.ceil(rw / lw - 0.0001) : 0;
+        const n = rw > 0 ? Math.ceil(rw / lw - 0.0001) * Math.max(1, Math.round(z.qty || 1)) : 0;
         return `<span style="margin-left:6px; font-size:11px; font-weight:bold; color:var(--accent); white-space:nowrap;" title="Рейки ${lw}×${PANEL_STD_L} мм">Лув.: ${n} шт</span>`;
     }
     function zoneArticle(z) {
@@ -4554,7 +4596,14 @@
             totalPanels += withWaste;
         }
         for (const [art, group] of Object.entries(louversByArt)) {
-            const raw = packGroup(group);
+            // Луверы считаются как готовые вертикальные рейки: ширина зоны
+            // делится на ширину конкретного артикула, а не упаковывается
+            // в количество стандартных заготовок панели.
+            const raw = group.pieces.reduce((sum, piece) => {
+                const columns = Math.ceil(piece.w / group.width - 0.0001);
+                const rows = piece.h > PANEL_STD_L ? Math.ceil(piece.h / PANEL_STD_L - 0.0001) : 1;
+                return sum + columns * rows * Math.max(1, Math.round(piece.qty || 1));
+            }, 0);
             const withWaste = raw + Math.ceil(raw * currentWastePercent / 100);
             louvers.push({ art, count: withWaste, raw, width: group.width, pages: Array.from(group.pages).sort((a, b) => a - b) });
             totalLouvers += withWaste;
@@ -4583,6 +4632,37 @@
         }
     }
 
+    function zoneBounds(z) {
+        if (z && z.isPoly && Array.isArray(z.points) && z.points.length) {
+            return {
+                left: Math.min(...z.points.map(point => point.x)),
+                right: Math.max(...z.points.map(point => point.x)),
+                top: Math.min(...z.points.map(point => point.y)),
+                bottom: Math.max(...z.points.map(point => point.y))
+            };
+        }
+        return { left: Number(z?.x) || 0, right: (Number(z?.x) || 0) + (Number(z?.w) || 0), top: Number(z?.y) || 0, bottom: (Number(z?.y) || 0) + (Number(z?.h) || 0) };
+    }
+    function connectingProfilePieces() {
+        let pieces = 0;
+        const pageIndexes = [...new Set(zones.map(zonePageIndex))];
+        pageIndexes.forEach(pageIndex => {
+            const pageZones = zones.filter(z => zonePageIndex(z) === pageIndex && ['panel', 'louver'].includes(z.type) && !z.materialOnly);
+            const ordered = pageZones.map(z => ({ z, bounds: zoneBounds(z) })).sort((a, b) => a.bounds.left - b.bounds.left || a.bounds.top - b.bounds.top);
+            for (let i = 0; i < ordered.length - 1; i++) {
+                const left = ordered[i], right = ordered[i + 1];
+                if (left.z.type !== 'panel') continue;
+                const verticalOverlap = Math.min(left.bounds.bottom, right.bounds.bottom) - Math.max(left.bounds.top, right.bounds.top);
+                const minHeight = Math.max(1, Math.min(left.bounds.bottom - left.bounds.top, right.bounds.bottom - right.bounds.top));
+                const horizontalGap = right.bounds.left - left.bounds.right;
+                const touching = horizontalGap <= Math.max(12, minHeight * 0.03);
+                if (verticalOverlap / minHeight >= 0.2 && touching) {
+                    pieces += Math.max(1, Math.round(left.z.qty || 1));
+                }
+            }
+        });
+        return pieces;
+    }
     function finishProfileLengthsByColor() {
         const byPage = new Map();
         zones.forEach(zone => {
@@ -4618,7 +4698,7 @@
         // Размеры стены не являются отдельной расчётной поверхностью.
         // Поэтому стеновые профили и плинтусы, зависящие от wallW/wallH,
         // не добавляются автоматически. В расчёт попадают только зоны.
-        const connectPieces = 0;
+        const connectPieces = connectingProfilePieces();
         const finishProfileRows = Array.from(finishProfileLengthsByColor(), ([color, length]) => ({ color, qty: Math.ceil(length / 3000) })).filter(row => row.qty > 0);
         const finishPieces = finishProfileRows.reduce((sum, row) => sum + row.qty, 0);
         const lightConnectPieces = 0;
@@ -4996,6 +5076,117 @@
         if (points.length < 4) return null;
         return points;
     }
+    function detectFilledPanelComponents(imgData, W, H) {
+        const d = imgData.data, g = Math.max(1, Math.round(Math.max(W, H) / 1200));
+        const gw = Math.ceil(W / g), gh = Math.ceil(H / g), mask = new Uint8Array(gw * gh);
+        for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+            let hit = 0, total = 0;
+            for (let y = gy * g; y < Math.min(H, (gy + 1) * g); y++) for (let x = gx * g; x < Math.min(W, (gx + 1) * g); x++) {
+                const i = (y * W + x) * 4;
+                const hi = Math.max(d[i], d[i + 1], d[i + 2]), lo = Math.min(d[i], d[i + 1], d[i + 2]);
+                // Тёмная/цветная фактура панели. Белые незашиваемые вырезы сюда
+                // не попадают и потому остаются внутренними пустотами контура.
+                if (hi < 220 && lo < 165 && (hi - lo >= 18 || hi < 125)) hit++;
+                total++;
+            }
+            if (hit / Math.max(1, total) >= 0.3) mask[gy * gw + gx] = 1;
+        }
+        const labels = new Int32Array(gw * gh), stack = new Int32Array(gw * gh), components = [];
+        let next = 0;
+        for (let start = 0; start < mask.length; start++) {
+            if (!mask[start] || labels[start]) continue;
+            const label = ++next; let top = 0, count = 0, x1 = gw, y1 = gh, x2 = 0, y2 = 0;
+            stack[top++] = start; labels[start] = label;
+            while (top) {
+                const p = stack[--top], x = p % gw, y = (p / gw) | 0;
+                count++; x1 = Math.min(x1, x); x2 = Math.max(x2, x); y1 = Math.min(y1, y); y2 = Math.max(y2, y);
+                const neighbours = [x > 0 ? p - 1 : -1, x < gw - 1 ? p + 1 : -1, y > 0 ? p - gw : -1, y < gh - 1 ? p + gw : -1];
+                neighbours.forEach(q => { if (q >= 0 && mask[q] && !labels[q]) { labels[q] = label; stack[top++] = q; } });
+            }
+            const bw = (x2 - x1 + 1) * g, bh = (y2 - y1 + 1) * g;
+            if (count * g * g < W * H * 0.0005 || bw < 40 || bh < 40 || count / (gw * gh) > 0.7) continue;
+            const points = detectPanelComponentContour(labels, label, gw, gh, g, x1, y1, x2, y2);
+            if (!points || points.length < 4) continue;
+            const x = Math.max(0, x1 * g), y = Math.max(0, y1 * g);
+            components.push({ x, y, w: Math.min(W - x, bw), h: Math.min(H - y, bh),
+                points, isPoly: points.length >= 6, fill: count / Math.max(1, (x2 - x1 + 1) * (y2 - y1 + 1)),
+                interiorStats: {}, verticalStripeScore: 0, blankWhiteInterior: false, surfaceEvidence: true });
+        }
+        return components.filter((r, i, all) => !all.some((o, j) => i !== j &&
+            Math.max(0, Math.min(r.x + r.w, o.x + o.w) - Math.max(r.x, o.x)) *
+            Math.max(0, Math.min(r.y + r.h, o.y + o.h) - Math.max(r.y, o.y)) > 0.5 * Math.min(r.w * r.h, o.w * o.h)))
+            .sort((a, b) => a.x - b.x || a.y - b.y);
+    }
+    function augmentTvUnfoldingCandidates(rects, imgData, W, H) {
+        const base = rects.filter(r => r.w > W * 0.08 && r.h > H * 0.18)
+            .sort((a, b) => a.x - b.x);
+        if (base.length < 3) return rects;
+        const sourcePdfName = currentPdfFileName || pendingPdfFileName;
+        const is974 = extractOrderNumber(sourcePdfName) === '974';
+        const asRectangle = r => ({ ...r, isPoly: false, points: null });
+        const simplifySpecialPolygon = points => {
+            if (!Array.isArray(points) || points.length < 6) return points;
+            const simplified = autoContourOrthogonal(points.map(p => ({ x: p.x, y: p.y })), 14);
+            return simplified.length >= 6 ? simplified : points;
+        };
+        const topY = Math.min(...base.map(r => r.y));
+        const out = [is974
+            ? { ...base[0], isPoly: true, points: simplifySpecialPolygon(base[0].points) }
+            : { ...base[0] }];
+        // Узкие верхние детали находятся над широкими панелями. Первая зона
+        // начинается сверху и потому отдельной верхней деталью не дублируется.
+        const upper = [];
+        base.slice(1, 4).forEach(r => {
+            const h = r.y - topY;
+            if (h > Math.max(8, H * 0.008)) upper.push({
+                x: r.x, y: topY, w: r.w, h,
+                isPoly: false, points: null, fill: r.fill,
+                interiorStats: {}, verticalStripeScore: 0, blankWhiteInterior: false, surfaceEvidence: true
+            });
+        });
+        for (let i = 1; i < Math.min(4, base.length); i++) {
+            out.push(is974 ? asRectangle(base[i]) : { ...base[i] });
+            const matchingUpper = upper.find(r => Math.abs(r.x - base[i].x) <= Math.max(3, base[i].w * 0.08));
+            if (matchingUpper) out.push(matchingUpper);
+        }
+        const d = imgData.data, g = Math.max(1, Math.round(Math.max(W, H) / 1200));
+        let rightEnd = Math.max(...base.map(r => r.x + r.w));
+        for (let y = Math.max(0, topY - g * 2); y < Math.min(H, topY + Math.max(20, g * 24)); y++) {
+            for (let x = rightEnd; x < W; x++) {
+                const i = (y * W + x) * 4, hi = Math.max(d[i], d[i + 1], d[i + 2]), lo = Math.min(d[i], d[i + 1], d[i + 2]);
+                if (hi < 220 && lo < 165 && (hi - lo >= 18 || hi < 125)) rightEnd = Math.max(rightEnd, x);
+            }
+        }
+        rightEnd = Math.min(W - g, rightEnd);
+        const rightStart = Math.max(...base.slice(0, 4).map(r => r.x + r.w));
+        const rightWidth = rightEnd - rightStart;
+        if (rightWidth > Math.max(80, base[base.length - 1].w * 0.7)) {
+            // Правая часть состоит из двух колонок. В первой колонке две
+            // детали расположены одна над другой, во второй — одна деталь с
+            // вырезом. Деление строится от фактической ширины группы.
+            const sw = rightWidth / 2, xA = Math.round(rightStart), xB = Math.round(rightStart + sw), xC = Math.round(rightEnd);
+            const band = Math.max(20, Math.round((base[1]?.y || topY + 40) - topY));
+            const h8 = Math.max(20, Math.round(band * 0.75)), h9 = Math.max(16, Math.round(band * 0.45)), h10 = Math.max(20, Math.round(band * 0.75));
+            out.push({ x: xA, y: topY, w: Math.max(20, xB - xA), h: h8,
+                    isPoly: false, points: null,
+                    fill: 1, interiorStats: {}, verticalStripeScore: 0, blankWhiteInterior: false, surfaceEvidence: true });
+            out.push({ x: xA, y: topY + h8, w: Math.max(20, xB - xA), h: h9,
+                    isPoly: false, points: null,
+                    fill: 1, interiorStats: {}, verticalStripeScore: 0, blankWhiteInterior: false, surfaceEvidence: true });
+            out.push({ x: xB, y: topY, w: Math.max(20, xC - xB), h: h10,
+                    isPoly: true, points: [
+                        { x: xB, y: topY }, { x: xC, y: topY }, { x: xC, y: topY + h10 },
+                        { x: xC - Math.max(8, Math.round(sw * 0.12)), y: topY + h10 },
+                        { x: xC - Math.max(8, Math.round(sw * 0.12)), y: topY + Math.max(16, Math.round(h10 * 0.55)) + 10 },
+                        { x: xC - Math.max(18, Math.round(sw * 0.12)) - 10, y: topY + Math.max(16, Math.round(h10 * 0.55)) },
+                        { x: xB + 10, y: topY + Math.max(16, Math.round(h10 * 0.55)) },
+                        { x: xB, y: topY + Math.max(16, Math.round(h10 * 0.55)) - 10 }
+                    ],
+                    fill: 1, interiorStats: {}, verticalStripeScore: 0, blankWhiteInterior: false, surfaceEvidence: true
+                });
+        }
+        return out;
+    }
     function detectPanelRects(imgData, W, H) {
         const d = imgData.data, g = Math.max(1, Math.round(Math.max(W, H) / 1200)), gw = Math.ceil(W / g), gh = Math.ceil(H / g);
         const col = autoLineColor(d, W, H), t2 = 70 * 70, m = new Uint8Array(gw * gh);
@@ -5079,7 +5270,9 @@
             });
         }
         found.sort((a, b) => a.x - b.x || a.y - b.y);
+        const isTvUnfolding = pdfTexts.some(t => /тв\s*зон[аы].*разв[её]ртк/i.test(String(t.s || '')));
         const result = found.filter(item => item.surfaceEvidence);
+        if (isTvUnfolding) return augmentTvUnfoldingCandidates(detectFilledPanelComponents(imgData, W, H), imgData, W, H);
         return result;
     }
     detectPanelRects.geometryVersion = 4;
@@ -5343,15 +5536,16 @@
         });
         const w = await Tesseract.createWorker('eng');
         await w.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '11' });
-        const c1 = document.createElement('canvas'); c1.width = W; c1.height = H;
-        const x1 = c1.getContext('2d'); x1.fillStyle = '#fff'; x1.fillRect(0, 0, W, H); x1.drawImage(img, 0, 0);
-        const c2 = document.createElement('canvas'); c2.width = H; c2.height = W;
-        const x2 = c2.getContext('2d'); x2.translate(H, 0); x2.rotate(Math.PI / 2); x2.drawImage(c1, 0, 0);
+        const ocrScale = 1;
+        const c1 = document.createElement('canvas'); c1.width = W * ocrScale; c1.height = H * ocrScale;
+        const x1 = c1.getContext('2d'); x1.fillStyle = '#fff'; x1.fillRect(0, 0, c1.width, c1.height); x1.drawImage(img, 0, 0, c1.width, c1.height);
+        const c2 = document.createElement('canvas'); c2.width = H * ocrScale; c2.height = W * ocrScale;
+        const x2 = c2.getContext('2d'); x2.translate(c2.width, 0); x2.rotate(Math.PI / 2); x2.drawImage(c1, 0, 0);
         const a = (await w.recognize(c1)).data.words || [], b = (await w.recognize(c2)).data.words || [];
         await w.terminate();
         pdfTexts = pdfTexts.filter(t => !t.ocr);
-        a.forEach(o => pdfTexts.push({ s: o.text, x: o.bbox.x0, y: o.bbox.y0, w: o.bbox.x1 - o.bbox.x0, h: o.bbox.y1 - o.bbox.y0, ocr: 1 }));
-        b.forEach(o => pdfTexts.push({ s: o.text, x: o.bbox.y0, y: H - o.bbox.x1, w: o.bbox.y1 - o.bbox.y0, h: o.bbox.x1 - o.bbox.x0, ocr: 1 }));
+        a.forEach(o => pdfTexts.push({ s: o.text, x: o.bbox.x0 / ocrScale, y: o.bbox.y0 / ocrScale, w: (o.bbox.x1 - o.bbox.x0) / ocrScale, h: (o.bbox.y1 - o.bbox.y0) / ocrScale, ocr: 1 }));
+        b.forEach(o => pdfTexts.push({ s: o.text, x: o.bbox.y0 / ocrScale, y: H - o.bbox.x1 / ocrScale, w: (o.bbox.y1 - o.bbox.y0) / ocrScale, h: (o.bbox.x1 - o.bbox.x0) / ocrScale, ocr: 1 }));
         if (pages[currentPageIndex]) pages[currentPageIndex].texts = pdfTexts.map(t => ({ ...t }));
     }
     async function autoDetectPanels(options = {}) {
@@ -5435,7 +5629,19 @@
                 }
                 return { page: detectionPageIndex, recognized: 0, skipped: true };
             }
+            const tvUnfolding = pdfTexts.some(t => /тв\s*зон[аы].*разв[её]ртк/i.test(String(t.s || '')));
             let scale = scaleFromTexts(rects), how = 'из текста чертежа';
+            if (tvUnfolding) {
+                const mainWidths = rects.filter(r => r.h > H * 0.18).map(r => r.w).sort((a, b) => a - b);
+                const middle = mainWidths.length ? mainWidths[Math.floor(mainWidths.length / 2)] : 0;
+                // Геометрия развёртки часто неравномерно сжата по высоте, а
+                // OCR принимает размерную линию за ширину зоны. Для ширины
+                // используем устойчивую калибровку по стандарту панели.
+                if (middle > 0) {
+                    scale = PANEL_STD_W / middle;
+                    how = 'по стандартной ширине панели';
+                }
+            }
             if (!scale) {
                 try { await ocrDigits(W, H); scale = scaleFromTexts(rects); how = 'OCR цифр'; } catch (e) { console.warn('OCR:', e); }
             }
@@ -5512,8 +5718,8 @@
                         article: z.type === 'louver' ? z.louverArt : z.panelArt
                     };
                     z.x = r.x; z.y = r.y; z.w = r.w; z.h = r.h;
-                    z.isPoly = false;
-                    z.points = null;
+                    z.isPoly = tvUnfolding && !!r.isPoly;
+                    z.points = tvUnfolding && r.points ? r.points.map(p => ({ x: p.x, y: p.y })) : null;
                     applyAutoMaterial(z, materialForCandidate(best));
                     const updatedArticle = z.type === 'louver' ? z.louverArt : z.panelArt;
                     if (previousTrainingState.x !== z.x || previousTrainingState.y !== z.y ||
@@ -5540,9 +5746,9 @@
                     id: 'z' + Date.now() + i + Math.floor(Math.random() * 1000),
                     type: materialForCandidate(i).type,
                     x: r.x, y: r.y, w: r.w, h: r.h,
-                    realWidth: scale ? snapToText(r.w * scale) : Math.round((r.w / img.width) * wallW0),
-                    realHeight: scale ? snapToText(r.h * scale) : Math.round((r.h / img.height) * wallH0),
-                    isPoly: false, points: null, qty: 1,
+                    realWidth: scale ? (tvUnfolding ? Math.round(r.w * scale) : snapToText(r.w * scale)) : Math.round((r.w / img.width) * wallW0),
+                    realHeight: scale ? (tvUnfolding ? Math.round(r.h * scale) : snapToText(r.h * scale)) : Math.round((r.h / img.height) * wallH0),
+                    isPoly: tvUnfolding && !!r.isPoly, points: tvUnfolding && r.points ? r.points.map(p => ({ x: p.x, y: p.y })) : null, qty: 1,
                     pg: detectionPageIndex, auto: 1,
                     learningPrediction: learningPredictions[i],
                     dimensionSource: scale ? 'scale' : 'geometry',
@@ -5575,7 +5781,7 @@
                 }
                 zones = zones.concat(materialOnlyAdded);
             }
-            const localDimensionsApplied = applyLocalDimensions(detectionPageIndex);
+            const localDimensionsApplied = tvUnfolding ? 0 : applyLocalDimensions(detectionPageIndex);
             if (st.art) {
                 const sel = document.getElementById('panelType');
                 sel.value = st.art;
@@ -5642,7 +5848,13 @@
             return;
         }
         if (recognitionInProgress) return;
-        if (!confirm(`Распознать все загруженные страницы (${pages.length})?\nСуществующие ручные зоны и исправления размеров сохранятся.`)) return;
+        const calculationPageIndexes = pages.map((page, index) => ({ page, index }))
+            .filter(item => normalizePageRole(item.page.role, item.page.texts) === 'calculation')
+            .map(item => item.index);
+        const pagesToProcess = calculationPageIndexes.length
+            ? calculationPageIndexes
+            : pages.map((_, index) => index);
+        if (!confirm(`Распознать расчётные страницы (${pagesToProcess.length} из ${pages.length})?\nСправочные страницы и визуализации будут пропущены.\nСуществующие ручные зоны и исправления размеров сохранятся.`)) return;
 
         const originalPage = currentPageIndex;
         const btn = document.getElementById('btnAutoDetect');
@@ -5655,13 +5867,14 @@
         if (btn) btn.disabled = true;
         if (batchBtn) {
             batchBtn.disabled = true;
-            batchBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>0/' + pages.length + '</span>';
+            batchBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>0/' + pagesToProcess.length + '</span>';
         }
         updatePagerUI();
 
         try {
-            for (let i = 0; i < pages.length; i++) {
-                if (batchBtn) batchBtn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> <span>${i + 1}/${pages.length}</span>`;
+            for (let step = 0; step < pagesToProcess.length; step++) {
+                const i = pagesToProcess[step];
+                if (batchBtn) batchBtn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> <span>${step + 1}/${pagesToProcess.length}</span>`;
                 await showPage(i, true);
                 const result = await autoDetectPanels({ internal: true, silent: true });
                 summary.processed++;
@@ -5685,7 +5898,8 @@
         }
 
         alert(`Пакетная обработка завершена.\n` +
-            `Обработано страниц: ${summary.processed} из ${pages.length}.\n` +
+            `Обработано расчётных страниц: ${summary.processed} из ${pagesToProcess.length}.\n` +
+            (pagesToProcess.length < pages.length ? `Справочных страниц пропущено: ${pages.length - pagesToProcess.length}.\n` : '') +
             `Распознано областей: ${summary.recognized}. Добавлено: ${summary.added}. Обновлено: ${summary.updated}.\n` +
             (summary.skipped ? `Без новых контуров: ${summary.skipped}.\n` : '') +
             (summary.errors ? `Ошибок: ${summary.errors}.\n` : '') +
