@@ -264,7 +264,8 @@ test('назначает разные артикулы найденным обл
   ]);
   expect(result.firstZones.every(z => z.realWidth > 0 && z.realHeight > 0)).toBeTruthy();
   expect(result.secondZones).toEqual(result.firstZones);
-  expect(result.detectCalls).toBe(1);
+  // Каждый запуск проверяет обе версии изображения: оригинал и улучшенную.
+  expect(result.detectCalls).toBe(4);
 });
 
 test('создаёт поля по артикулам даже без найденных контуров', async ({ page }) => {

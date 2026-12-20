@@ -128,6 +128,13 @@
         #btnLoadFile:disabled { min-width: 144.5px; }
         .sidebar-hint { min-height: 42px; flex-shrink: 0; display: flex; align-items: center; padding: 5px 20px; border-top: 1px solid var(--border); background: var(--bg-panel); color: var(--text-muted); font-size: 12px; line-height: 1.35; font-style: italic; }
         .sidebar-hint i { flex-shrink: 0; margin-right: 6px; color: var(--accent); font-style: normal; }
+        .sidebar-hint #recognitionQualityStatus { display: none; min-width: 0; color: var(--accent); font-style: normal; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sidebar-hint.quality-visible > i, .sidebar-hint.quality-visible > #sidebarHintText { display: none; }
+        .sidebar-hint.quality-visible #recognitionQualityStatus { display: block; }
+        .enhanced-preview-toggle { position: absolute; top: 12px; right: 12px; z-index: 31; display: none; width: 30px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: rgba(28, 31, 38, 0.9); color: var(--text-muted); cursor: pointer; box-shadow: 0 3px 12px var(--shadow); }
+        .enhanced-preview-toggle:hover, .enhanced-preview-toggle.active { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px var(--glow); }
+        .enhanced-preview-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .theme-light .enhanced-preview-toggle, .theme-brand .enhanced-preview-toggle { background: rgba(255, 255, 255, 0.94); }
         .pdf-file-footer { min-height: 42px; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 5px 20px; border-top: 1px solid var(--border); background: var(--bg-panel); color: var(--text-muted); font-size: 12px; }
         .pdf-file-footer > i { flex: 0 0 auto; color: var(--accent); }
         .pdf-file-footer-label { flex: 0 0 auto; }
@@ -320,6 +327,8 @@
             .zoom-controls input[type="range"] { width: 80px; }
             .invoice-panel { height: 40vh; padding: 10px; }
             .sidebar-hint { min-height: 38px; padding: 4px 10px; font-size: 11px; }
+            .sidebar-hint #recognitionQualityStatus { white-space: normal; line-height: 1.25; }
+            .enhanced-preview-toggle { top: 8px; right: 8px; width: 28px; height: 28px; }
             .pdf-file-footer { min-height: 36px; padding: 4px 10px; font-size: 11px; }
             .modal { bottom: 10px; right: 10px; left: 10px; width: auto; }
             #pdfModal .modal { width: 95%; height: 90vh; }
@@ -524,7 +533,7 @@
                     <div class="t-btn b6" onclick="setTheme('theme-brand', this)" title="Фирменная (FORONE)"></div>
                 </div>
             </div>
-            <div class="sidebar-hint" role="note"><i class="fas fa-info-circle"></i><span>Загрузите PDF — страницы листайте стрелками ← →.<br>Неточности распознавания можно исправить вручную.</span></div>
+            <div class="sidebar-hint" id="sidebarHint" role="note"><i class="fas fa-info-circle"></i><span id="sidebarHintText">Загрузите PDF — страницы листайте стрелками ← →.<br>Неточности распознавания можно исправить вручную.</span><span id="recognitionQualityStatus" role="status" aria-live="polite"></span></div>
         </div>
 
         <div class="resizer-vertical" id="sidebarResizer" role="separator" aria-orientation="vertical" aria-label="Ширина левой панели" aria-valuemin="260" aria-valuemax="800" tabindex="0" title="Перетащите, чтобы изменить ширину левой панели"></div>
@@ -605,6 +614,7 @@
                     <div class="zoom-text" id="zoomText">100%</div>
                     <button class="zoom-btn" onclick="resetView()" title="Вписать в экран" style="font-size:12px"><i class="fas fa-expand"></i></button>
                 </div>
+                <button type="button" class="enhanced-preview-toggle" id="enhancedPreviewToggle" onclick="toggleEnhancedPreview()" aria-label="Показать улучшенное изображение" title="Показать улучшенное изображение"><i class="fas fa-eye"></i></button>
                 <div class="page-counter" id="pageCounter">Страница <b id="pgCur">1</b> <span class="page-total">из <b id="pgTotal">1</b></span></div>
                 <button class="page-arrow left" id="pgPrev" onclick="prevPage()" title="Предыдущая страница (←)"><i class="fas fa-chevron-left"></i></button>
                 <button class="page-arrow right" id="pgNext" onclick="nextPage()" title="Следующая страница (→)"><i class="fas fa-chevron-right"></i></button>
@@ -992,6 +1002,8 @@
     let pendingTexts = [];
     let pages = [];
     let currentPageIndex = 0;
+    let enhancedPreviewVisible = false;
+    let recognitionQuality = { original: null, enhanced: null, selected: null };
     let fillVisualizationVisible = false;
     let pageRenderRequestId = 0;
     let recognitionInProgress = false;
@@ -1634,6 +1646,9 @@
         document.getElementById('editorView').style.display = 'flex';
         zones = []; manualItems = []; rowCounter = 0;
         undoStack = []; redoStack = [];
+        enhancedPreviewVisible = false;
+        recognitionQuality = { original: null, enhanced: null, selected: null };
+        updateRecognitionQualityStatus();
         updateUndoRedoButtons();
         hoveredZoneId = null;
         pdfTexts = [];
@@ -3076,8 +3091,10 @@
         p.texts = await pdfPageTexts(page, viewport, 1, 0);
         p.role = normalizePageRole(p.role, p.texts);
         await page.render({ canvasContext: context, viewport: viewport }).promise;
+        const originalDataUrl = cvs.toDataURL('image/jpeg', 0.92);
         enhancePageCanvas(cvs);
-        p.dataUrl = cvs.toDataURL('image/jpeg', 0.85);
+        p.dataUrl = originalDataUrl;
+        p.enhancedDataUrl = cvs.toDataURL('image/jpeg', 0.92);
         p.w = cvs.width; p.h = cvs.height;
         p.missing = false;
         if (!p.thumb) p.thumb = await makePageThumb(p.dataUrl);
@@ -3086,11 +3103,12 @@
         return true;
     }
     async function showPage(index, forceDuringRecognition = false) {
-        if (!pages.length) { resetCanvasView(); updatePagerUI(); return; }
+        if (!pages.length) { enhancedPreviewVisible = false; updateEnhancedPreviewControl(); resetCanvasView(); updatePagerUI(); return; }
         if (recognitionInProgress && index !== currentPageIndex && !forceDuringRecognition) return;
         if (index !== currentPageIndex) {
             saveCurrentPageWallDimensions();
             saveCurrentPageFinishProfile();
+            enhancedPreviewVisible = false;
         }
         currentPageIndex = Math.max(0, Math.min(pages.length - 1, index));
         syncWallInputsForPage(currentPageIndex);
@@ -3098,6 +3116,7 @@
         const renderRequestId = ++pageRenderRequestId;
         resetPageInteraction();
         const p = pages[currentPageIndex];
+        p.previewEnhanced = enhancedPreviewVisible;
         pdfTexts = Array.isArray(p.texts) ? p.texts : [];
         updatePagerUI();
         if (!p.dataUrl) {
@@ -3122,6 +3141,7 @@
             document.getElementById('emptyState').style.display = 'none';
             canvas.style.display = 'block';
         }
+        const displayUrl = p.previewEnhanced ? await ensureEnhancedPageData(p) : p.dataUrl;
         await new Promise(resolve => {
             let settled = false;
             const done = () => {
@@ -3141,12 +3161,13 @@
             };
             img.onload = done;
             img.onerror = done;
-            img.src = p.dataUrl;
+            img.src = displayUrl;
             if (img.complete) setTimeout(done, 0);
         });
         if (renderRequestId !== pageRenderRequestId) return;
         renderList();
         updateStats();
+        updateEnhancedPreviewControl();
     }
     function gotoPage(i) { if (!Number.isFinite(i) || i === currentPageIndex || !pages[i]) return; showPage(i); }
     function nextPage() { if (currentPageIndex < pages.length - 1) showPage(currentPageIndex + 1); }
@@ -3170,6 +3191,9 @@
             role: normalizePageRole(p.role, p.texts)
         }));
         currentPageIndex = 0;
+        enhancedPreviewVisible = false;
+        recognitionQuality = { original: null, enhanced: null, selected: null };
+        updateRecognitionQualityStatus();
         zones = [];
         undoStack = []; redoStack = [];
         updateUndoRedoButtons();
@@ -3393,6 +3417,77 @@
         context.fillRect(0, 0, result.width, result.height);
         context.drawImage(source, 0, 0, result.width, result.height);
         return enhancePageCanvas(result);
+    }
+    function createOriginalRecognitionCanvas(source, width, height) {
+        const result = document.createElement('canvas');
+        result.width = Math.max(1, Math.round(width));
+        result.height = Math.max(1, Math.round(height));
+        const context = result.getContext('2d', { willReadFrequently: true });
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, result.width, result.height);
+        context.drawImage(source, 0, 0, result.width, result.height);
+        return result;
+    }
+    function recognitionQualityScore(rects, width, height) {
+        if (!Array.isArray(rects) || !rects.length || !width || !height) return 0;
+        const pageArea = width * height;
+        const valid = rects.filter(r => r && r.w > 8 && r.h > 8 && r.w * r.h < pageArea * 0.96);
+        if (!valid.length) return 0;
+        const countScore = Math.min(45, valid.length * 6);
+        const coverage = valid.reduce((sum, r) => sum + r.w * r.h, 0) / pageArea;
+        const coverageScore = Math.min(30, coverage * 100);
+        const shapeScore = Math.min(25, valid.filter(r => r.w / r.h > 0.015 && r.h / r.w > 0.015).length / valid.length * 25);
+        return Math.round(Math.min(100, countScore + coverageScore + shapeScore));
+    }
+    async function ensureEnhancedPageData(pageRecord) {
+        if (!pageRecord || !pageRecord.dataUrl) return '';
+        if (pageRecord.enhancedDataUrl) return pageRecord.enhancedDataUrl;
+        const source = await new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image);
+            image.onerror = reject;
+            image.src = pageRecord.dataUrl;
+        });
+        const enhanced = createEnhancedRecognitionCanvas(source, source.width, source.height);
+        pageRecord.enhancedDataUrl = enhanced.toDataURL('image/jpeg', 0.92);
+        return pageRecord.enhancedDataUrl;
+    }
+    function updateEnhancedPreviewControl() {
+        const control = document.getElementById('enhancedPreviewToggle');
+        const pageRecord = pages[currentPageIndex];
+        if (!control) return;
+        const available = !!(pageRecord && pageRecord.dataUrl);
+        control.style.display = available ? 'block' : 'none';
+        control.classList.toggle('active', enhancedPreviewVisible);
+        control.innerHTML = `<i class="fas ${enhancedPreviewVisible ? 'fa-eye-slash' : 'fa-eye'}"></i>`;
+        control.setAttribute('aria-label', enhancedPreviewVisible ? 'Показать оригинальное изображение' : 'Показать улучшенное изображение');
+        control.title = enhancedPreviewVisible ? 'Показать оригинальное изображение' : 'Показать улучшенное изображение';
+    }
+    function updateRecognitionQualityStatus() {
+        const status = document.getElementById('recognitionQualityStatus');
+        const hint = document.getElementById('sidebarHint');
+        if (!status || !hint) return;
+        if (!Number.isFinite(recognitionQuality.original) || !Number.isFinite(recognitionQuality.enhanced)) {
+            hint.classList.remove('quality-visible');
+            status.textContent = '';
+            return;
+        }
+        const selected = recognitionQuality.selected === 'original' ? 'оригинал' : 'улучшенная';
+        status.textContent = `Распознавание: оригинал — ${recognitionQuality.original}%, улучшенная — ${recognitionQuality.enhanced}% (выбрана: ${selected})`;
+        hint.classList.add('quality-visible');
+    }
+    async function toggleEnhancedPreview() {
+        const pageRecord = pages[currentPageIndex];
+        if (!pageRecord || !pageRecord.dataUrl) return;
+        try {
+            if (!pageRecord.enhancedDataUrl) await ensureEnhancedPageData(pageRecord);
+            enhancedPreviewVisible = !enhancedPreviewVisible;
+            pageRecord.previewEnhanced = enhancedPreviewVisible;
+            updateEnhancedPreviewControl();
+            await showPage(currentPageIndex, true);
+        } catch (err) {
+            console.warn('Не удалось показать улучшенное изображение:', err);
+        }
     }
     function pdfScale(page) {
         const v = page.getViewport({ scale: 1 });
@@ -5672,20 +5767,24 @@
         }
         try {
             const W = img.width, H = img.height;
+            const originalCanvas = createOriginalRecognitionCanvas(img, W, H);
             const recognitionCanvas = createEnhancedRecognitionCanvas(img, W, H);
             const pageRecord = pages[detectionPageIndex];
             const geometryVersion = detectPanelRects.geometryVersion || 1;
-            const cachedRects = pageRecord && Array.isArray(pageRecord.geometryRects) && pageRecord.geometryVersion === geometryVersion
-                ? pageRecord.geometryRects.map(r => ({ ...r, points: r.points ? r.points.map(p => ({ ...p })) : null }))
-                : null;
-            let rects = cachedRects;
-            if (!rects) {
-                const c = recognitionCanvas.getContext('2d', { willReadFrequently: true });
-                rects = detectPanelRects(c.getImageData(0, 0, W, H), W, H);
-                if (pageRecord) {
-                    pageRecord.geometryRects = rects.map(r => ({ ...r }));
-                    pageRecord.geometryVersion = geometryVersion;
-                }
+            const originalContext = originalCanvas.getContext('2d', { willReadFrequently: true });
+            const enhancedContext = recognitionCanvas.getContext('2d', { willReadFrequently: true });
+            const originalRects = detectPanelRects(originalContext.getImageData(0, 0, W, H), W, H);
+            const enhancedRects = detectPanelRects(enhancedContext.getImageData(0, 0, W, H), W, H);
+            const originalScore = recognitionQualityScore(originalRects, W, H);
+            const enhancedScore = recognitionQualityScore(enhancedRects, W, H);
+            const selectedRecognition = enhancedScore >= originalScore ? 'enhanced' : 'original';
+            let rects = selectedRecognition === 'enhanced' ? enhancedRects : originalRects;
+            recognitionQuality = { original: originalScore, enhanced: enhancedScore, selected: selectedRecognition === 'original' ? 'original' : 'enhanced' };
+            updateRecognitionQualityStatus();
+            if (pageRecord) {
+                pageRecord.geometryRects = rects.map(r => ({ ...r }));
+                pageRecord.geometryVersion = geometryVersion;
+                pageRecord.recognitionQuality = { original: originalScore, enhanced: enhancedScore, selected: selectedRecognition };
             }
             rects = rects.map(r => {
                 const evidence = louverTextEvidence(r);
