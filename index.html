@@ -115,6 +115,10 @@
         .resizer-vertical:hover, .resizer-vertical.dragging, .resizer-vertical:focus-visible { cursor: col-resize; box-shadow: 0 0 0 1px var(--accent), 0 0 14px var(--glow); }
         .resizer-horizontal:hover, .resizer-horizontal.dragging, .resizer-horizontal:focus-visible { cursor: row-resize; box-shadow: 0 0 0 1px var(--accent), 0 0 14px var(--glow); }
         .resizer-vertical:hover::after, .resizer-horizontal:hover::after, .resizer-vertical.dragging::after, .resizer-horizontal.dragging::after, .resizer-vertical:focus-visible::after, .resizer-horizontal:focus-visible::after { opacity: 1; }
+        .sidebar-zones-resizer { position: relative; z-index: 8; display: block; flex: 0 0 auto; height: 10px; margin: 0 -20px; background: var(--border); cursor: row-resize; touch-action: none; user-select: none; outline: none; transition: background-color 0.12s ease, box-shadow 0.12s ease; }
+        .sidebar-zones-resizer::after { content: '↕'; position: absolute; z-index: 1; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 3px 5px; border: 1px solid var(--accent); border-radius: 5px; background: var(--bg-panel); color: var(--accent); box-shadow: 0 2px 8px var(--shadow); font-size: 14px; line-height: 1; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+        .sidebar-zones-resizer:hover, .sidebar-zones-resizer.dragging, .sidebar-zones-resizer:focus-visible { background: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 14px var(--glow); }
+        .sidebar-zones-resizer:hover::after, .sidebar-zones-resizer.dragging::after, .sidebar-zones-resizer:focus-visible::after { opacity: 1; }
         .top-bar { min-height: 60px; background: var(--bg-panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: flex-start; padding: 10px 20px; flex-shrink: 0; z-index: 5; box-shadow: 0 4px 15px var(--shadow); }
         .top-bar-history { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
         .top-bar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; min-width: 0; }
@@ -279,6 +283,7 @@
             .sidebar.open { transform: translateX(0); box-shadow: 10px 0 50px rgba(0,0,0,0.8); }
             .mobile-menu-btn { display: flex; }
             .resizer-vertical, .resizer-horizontal { display: none; }
+            .sidebar-zones-resizer { display: block; }
             .workspace { height: 100vh; }
             .canvas-container { min-height: 50vh; padding: 10px; }
             .page-counter { top: 8px; padding: 5px 12px; font-size: 12px; }
@@ -496,6 +501,7 @@
                         </button>
                     </div>
                 </div>
+                <div class="sidebar-zones-resizer" id="sidebarZonesResizer" role="separator" aria-orientation="horizontal" aria-label="Высота параметров заказа и области зон" aria-valuemin="180" aria-valuemax="800" tabindex="0" title="Перетащите, чтобы изменить высоту параметров заказа и области зон"></div>
                 <div class="zones-container" style="margin-top: 10px;">
                     <div class="section-title">2. Разметка (Зоны)</div>
                     <div class="stats-bar" id="statsBar">
@@ -967,7 +973,7 @@
     let suppressZoomControlsClick = false;
     let pageStripDrag = null;
     let suppressPageStripClick = false;
-    let panelLayoutPreferences = { sidebarWidth: null, invoicePanelHeight: null };
+    let panelLayoutPreferences = { sidebarWidth: null, invoicePanelHeight: null, orderPanelHeight: null };
     let panelResizeDrag = null;
     let manualItems = [];
     let rowCounter = 0;
@@ -2229,6 +2235,37 @@
         }
         return height;
     }
+    function getOrderPanelHeightBounds() {
+        const content = document.querySelector('.panel-content');
+        const order = content?.firstElementChild;
+        const zones = document.querySelector('.zones-container');
+        const divider = document.getElementById('sidebarZonesResizer');
+        const contentHeight = content?.clientHeight || 0;
+        const minOrderHeight = 180;
+        const minZonesHeight = 150;
+        const dividerHeight = divider?.offsetHeight || 10;
+        const zonesMargin = parseFloat(getComputedStyle(zones || document.body).marginTop) || 0;
+        const flexGap = parseFloat(getComputedStyle(content || document.body).rowGap) || 0;
+        const maxOrderHeight = Math.max(minOrderHeight, contentHeight - dividerHeight - zonesMargin - minZonesHeight - (flexGap * 2));
+        return { min: minOrderHeight, max: maxOrderHeight, current: order?.getBoundingClientRect().height || minOrderHeight };
+    }
+    function applyOrderPanelHeight(value, updatePreference = true) {
+        const order = document.querySelector('.panel-content > div:first-child');
+        const resizer = document.getElementById('sidebarZonesResizer');
+        if (!order) return 0;
+        const bounds = getOrderPanelHeightBounds();
+        const numeric = Number(value);
+        const height = Math.round(Math.max(bounds.min, Math.min(bounds.max, Number.isFinite(numeric) ? numeric : bounds.current)));
+        order.style.flex = `0 0 ${height}px`;
+        order.style.height = `${height}px`;
+        if (updatePreference) panelLayoutPreferences.orderPanelHeight = height;
+        if (resizer) {
+            resizer.setAttribute('aria-valuemin', String(bounds.min));
+            resizer.setAttribute('aria-valuemax', String(bounds.max));
+            resizer.setAttribute('aria-valuenow', String(height));
+        }
+        return height;
+    }
     function savePanelLayoutPreferences() {
         const sidebar = document.getElementById('sidebar');
         const invoice = document.getElementById('invoicePanel');
@@ -2236,7 +2273,10 @@
             ? panelLayoutPreferences.sidebarWidth : (sidebar?.getBoundingClientRect().width || 400);
         const invoicePanelHeight = Number.isFinite(panelLayoutPreferences.invoicePanelHeight)
             ? panelLayoutPreferences.invoicePanelHeight : (invoice?.getBoundingClientRect().height || Math.round(window.innerHeight * 0.35));
-        panelLayoutPreferences = { sidebarWidth: Math.round(sidebarWidth), invoicePanelHeight: Math.round(invoicePanelHeight) };
+        const orderPanel = document.querySelector('.panel-content > div:first-child');
+        const orderPanelHeight = Number.isFinite(panelLayoutPreferences.orderPanelHeight)
+            ? panelLayoutPreferences.orderPanelHeight : Math.round(orderPanel?.getBoundingClientRect().height || 0);
+        panelLayoutPreferences = { sidebarWidth: Math.round(sidebarWidth), invoicePanelHeight: Math.round(invoicePanelHeight), orderPanelHeight: Math.round(orderPanelHeight) };
         try { localStorage.setItem(PANEL_LAYOUT_STORAGE_KEY, JSON.stringify(panelLayoutPreferences)); } catch (_) {}
     }
     function restorePanelLayout() {
@@ -2245,7 +2285,8 @@
             if (saved && typeof saved === 'object') {
                 panelLayoutPreferences = {
                     sidebarWidth: Number.isFinite(saved.sidebarWidth) ? saved.sidebarWidth : null,
-                    invoicePanelHeight: Number.isFinite(saved.invoicePanelHeight) ? saved.invoicePanelHeight : null
+                    invoicePanelHeight: Number.isFinite(saved.invoicePanelHeight) ? saved.invoicePanelHeight : null,
+                    orderPanelHeight: Number.isFinite(saved.orderPanelHeight) ? saved.orderPanelHeight : null
                 };
             }
         } catch (_) {}
@@ -2257,18 +2298,20 @@
         if (!panelLayoutIsDesktop()) {
             if (sidebar) { sidebar.style.width = ''; sidebar.style.flexBasis = ''; }
             if (invoice) invoice.style.height = '';
-            return;
+        } else {
+            if (Number.isFinite(panelLayoutPreferences.sidebarWidth)) applySidebarPanelWidth(panelLayoutPreferences.sidebarWidth, false);
+            if (Number.isFinite(panelLayoutPreferences.invoicePanelHeight)) applyInvoicePanelHeight(panelLayoutPreferences.invoicePanelHeight, false);
         }
-        if (Number.isFinite(panelLayoutPreferences.sidebarWidth)) applySidebarPanelWidth(panelLayoutPreferences.sidebarWidth, false);
-        if (Number.isFinite(panelLayoutPreferences.invoicePanelHeight)) applyInvoicePanelHeight(panelLayoutPreferences.invoicePanelHeight, false);
+        if (Number.isFinite(panelLayoutPreferences.orderPanelHeight)) applyOrderPanelHeight(panelLayoutPreferences.orderPanelHeight, false);
     }
     function initPanelResizers() {
         const vertical = document.getElementById('sidebarResizer');
         const horizontal = document.getElementById('canvasInvoiceResizer');
-        if (!vertical || !horizontal) return;
+        const sidebarZones = document.getElementById('sidebarZonesResizer');
+        if (!vertical || !horizontal || !sidebarZones) return;
         restorePanelLayout();
         const beginResize = (handle, type, event) => {
-            if (!panelLayoutIsDesktop() || (event.button !== undefined && event.button !== 0) || event.isPrimary === false) return;
+            if ((type !== 'sidebarZones' && !panelLayoutIsDesktop()) || (event.button !== undefined && event.button !== 0) || event.isPrimary === false) return;
             event.preventDefault();
             panelResizeDrag = { pointerId: event.pointerId, type, handle };
             handle.classList.add('dragging');
@@ -2276,19 +2319,27 @@
         };
         vertical.addEventListener('pointerdown', event => beginResize(vertical, 'sidebar', event));
         horizontal.addEventListener('pointerdown', event => beginResize(horizontal, 'invoice', event));
+        sidebarZones.addEventListener('pointerdown', event => beginResize(sidebarZones, 'sidebarZones', event));
         const moveResize = event => {
             if (!panelResizeDrag || event.pointerId !== panelResizeDrag.pointerId) return;
             const handle = panelResizeDrag.handle;
             if (panelResizeDrag.type === 'sidebar') {
                 const editorLeft = document.getElementById('editorView').getBoundingClientRect().left;
                 applySidebarPanelWidth(event.clientX - editorLeft - handle.getBoundingClientRect().width / 2);
-            } else {
+            } else if (panelResizeDrag.type === 'invoice') {
                 const workspace = document.querySelector('.workspace');
                 const footer = document.querySelector('.pdf-file-footer');
                 const workspaceBottom = workspace.getBoundingClientRect().bottom;
                 const invoiceBottom = workspaceBottom - (footer?.getBoundingClientRect().height || 0);
                 const dividerTop = event.clientY - handle.getBoundingClientRect().height / 2;
                 applyInvoicePanelHeight(invoiceBottom - dividerTop);
+            } else {
+                const content = document.querySelector('.panel-content');
+                const order = content?.firstElementChild;
+                if (content && order) {
+                    const contentTop = content.getBoundingClientRect().top + (parseFloat(getComputedStyle(content).paddingTop) || 0);
+                    applyOrderPanelHeight(event.clientY - contentTop - handle.getBoundingClientRect().height / 2);
+                }
             }
             event.preventDefault();
         };
@@ -2300,7 +2351,7 @@
             panelResizeDrag = null;
             savePanelLayoutPreferences();
         };
-        [vertical, horizontal].forEach(handle => {
+        [vertical, horizontal, sidebarZones].forEach(handle => {
             handle.addEventListener('pointermove', moveResize);
             handle.addEventListener('pointerup', finishResize);
             handle.addEventListener('pointercancel', finishResize);
@@ -2317,6 +2368,13 @@
             event.preventDefault();
             const current = horizontal.getAttribute('aria-valuenow') || document.getElementById('invoicePanel').getBoundingClientRect().height;
             applyInvoicePanelHeight(Number(current) + (event.key === 'ArrowUp' ? 20 : -20));
+            savePanelLayoutPreferences();
+        });
+        sidebarZones.addEventListener('keydown', event => {
+            if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+            event.preventDefault();
+            const current = Number(sidebarZones.getAttribute('aria-valuenow')) || getOrderPanelHeightBounds().current;
+            applyOrderPanelHeight(current + (event.key === 'ArrowDown' ? 20 : -20));
             savePanelLayoutPreferences();
         });
         window.addEventListener('resize', applyStoredPanelLayout);
