@@ -2021,7 +2021,10 @@
         const controls = document.getElementById('zoomControls');
         const container = document.getElementById('canvasContainer');
         if (!controls || !container) return { left, top };
-        if (container.clientWidth === 0 || container.clientHeight === 0) {
+        // Пока изображение ещё не загрузилось, размеры рабочей области и
+        // самой панели могут быть временными. Нельзя обрезать сохранённую
+        // пользователем координату по этим промежуточным размерам.
+        if (container.clientWidth === 0 || container.clientHeight === 0 || !img.complete || !img.naturalWidth) {
             return { left: Math.max(8, left), top: Math.max(8, top) };
         }
         const controlsRect = controls.getBoundingClientRect();
