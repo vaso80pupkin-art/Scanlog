@@ -3491,7 +3491,7 @@
     }
     function pdfScale(page) {
         const v = page.getViewport({ scale: 1 });
-        return Math.min(2.4, 3600 / Math.max(v.width, v.height));
+        return Math.min(2, 3000 / Math.max(v.width, v.height));
     }
     async function loadSelectedPdfPages() {
         try { await loadSelectedPdfPagesImpl(); } catch (err) {
@@ -5771,6 +5771,9 @@
             const recognitionCanvas = createEnhancedRecognitionCanvas(img, W, H);
             const pageRecord = pages[detectionPageIndex];
             const geometryVersion = detectPanelRects.geometryVersion || 1;
+            const cachedRects = pageRecord && Array.isArray(pageRecord.geometryRects) && pageRecord.geometryVersion === geometryVersion
+                ? pageRecord.geometryRects.map(r => ({ ...r, points: r.points ? r.points.map(p => ({ ...p })) : null }))
+                : null;
             const originalContext = originalCanvas.getContext('2d', { willReadFrequently: true });
             const enhancedContext = recognitionCanvas.getContext('2d', { willReadFrequently: true });
             const originalRects = detectPanelRects(originalContext.getImageData(0, 0, W, H), W, H);
@@ -5779,6 +5782,7 @@
             const enhancedScore = recognitionQualityScore(enhancedRects, W, H);
             const selectedRecognition = enhancedScore >= originalScore ? 'enhanced' : 'original';
             let rects = selectedRecognition === 'enhanced' ? enhancedRects : originalRects;
+            if (!rects.length && cachedRects?.length) rects = cachedRects;
             recognitionQuality = { original: originalScore, enhanced: enhancedScore, selected: selectedRecognition === 'original' ? 'original' : 'enhanced' };
             updateRecognitionQualityStatus();
             if (pageRecord) {
