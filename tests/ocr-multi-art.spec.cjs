@@ -1,6 +1,31 @@
 const { test, expect } = require('@playwright/test');
 test.describe.configure({ mode: 'serial' });
 
+async function startWithCleanProject(page) {
+  await page.addInitScript(() => localStorage.clear());
+  await page.goto('/');
+  await page.waitForFunction(() => document.getElementById('editorView')?.style.display === 'flex');
+  await page.evaluate(async () => { await openProject(currentProjectId); });
+}
+
+test('выбирает узкий локальный повторный OCR-кроп и сохраняет подтверждённые цифры из исходного токена', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => ({
+    region: ocrDigitRetryRegion({ text: '31861', confidence: 0, bbox: { x0: 579, y0: 892, x1: 641, y1: 902 } }, 1521, 1075),
+    recovered: ocrRetryDigits('31861', '186'),
+    unrelated: ocrRetryDigits('31861', '605'),
+    confident: ocrDigitRetryRegion({ text: '31861', confidence: 90, bbox: { x0: 579, y0: 892, x1: 641, y1: 902 } }, 1521, 1075),
+    short: ocrDigitRetryRegion({ text: '1210', confidence: 0, bbox: { x0: 579, y0: 892, x1: 641, y1: 902 } }, 1521, 1075),
+    uncertainEnough: ocrDigitRetryRegion({ text: '31861', confidence: 20, bbox: { x0: 579, y0: 892, x1: 641, y1: 902 } }, 1521, 1075)
+  }));
+  expect(result.region).toEqual({ x: 570, y: 875, w: 65, h: 52 });
+  expect(result.recovered).toBe('186');
+  expect(result.unrelated).toBe('');
+  expect(result.confident).toBeNull();
+  expect(result.short).toBeNull();
+  expect(result.uncertainEnough).toBeNull();
+});
+
 test('разбирает несколько панелей и луверов из нижнего левого штампа', async ({ page }) => {
   await page.goto('/');
   const result = await page.evaluate(() => {
@@ -20,6 +45,94 @@ test('разбирает несколько панелей и луверов и�
     { type: 'louver', art: 'K01-17N', raw: 'K01-17N' },
     { type: 'louver', art: 'K01-17N#160GS', raw: 'K01-17N#160GS' }
   ]);
+});
+
+test('одиночное распознавание передаёт этапы и реальный logger-процент OCR', async ({ page }) => {
+  await startWithCleanProject(page);
+  const result = await page.evaluate(async () => {
+    img = document.createElement('canvas'); img.width = 1200; img.height = 900; img.src = 'synthetic-single-image';
+    pages = [{ label: 1, texts: [] }]; currentPageIndex = 0; zones = []; pdfTexts = [];
+    detectPanelRects = () => [{ x: 120, y: 140, w: 260, h: 360 }];
+    let scaleCalls = 0; scaleFromTexts = () => ++scaleCalls === 1 ? 0 : 1;
+    window.alert = () => {}; saveState = () => {}; scheduleSave = () => {};
+    const originalTesseract = window.Tesseract;
+    const originalSetProgress = setRecognitionButtonProgress;
+    const events = [];
+    setRecognitionButtonProgress = (button, prefix, percent, stage) => {
+      events.push({ id: button && button.id, prefix, percent, stage });
+      originalSetProgress(button, prefix, percent, stage);
+    };
+    window.Tesseract = {
+      createWorker: async (language, oem, options) => {
+        options.logger({ status: 'loading tesseract core', progress: 0 });
+        options.logger({ status: 'loading tesseract core', progress: 1 });
+        options.logger({ status: 'loading language traineddata', progress: 0 });
+        options.logger({ status: 'loading language traineddata', progress: 0.5 });
+        options.logger({ status: 'loading language traineddata', progress: 1 });
+        return {
+        setParameters: async () => {},
+        recognize: async () => {
+          options.logger({ status: 'recognizing text', progress: 0.5 });
+          return { data: { words: [] } };
+        },
+        terminate: async () => {}
+        };
+      }
+    };
+    const outcome = await autoDetectPanels({ silent: true });
+    clearTimeout(saveTimeout); localStorage.clear();
+    setRecognitionButtonProgress = originalSetProgress;
+    window.Tesseract = originalTesseract;
+    return { outcome, events, buttonText: document.getElementById('btnAutoDetect').innerText, disabled: document.getElementById('btnAutoDetect').disabled };
+  });
+  expect(result.outcome.recognized).toBe(1);
+  expect(result.events.map(event => event.stage)).toEqual(expect.arrayContaining(['подготовка', 'контуры 1/2', 'контуры 2/2', 'загрузка OCR-ядра', 'загрузка языковых данных', 'подготовка изображения OCR', 'OCR 1/2', 'OCR 2/2', 'привязка размеров', 'сохранение результата', 'готово']));
+  expect(result.events.some(event => event.stage === 'загрузка языковых данных' && event.percent > 58 && event.percent < 65)).toBe(true);
+  expect(result.events.some(event => event.stage === 'OCR 1/2' && event.percent > 63 && event.percent < 75)).toBe(true);
+  expect(result.buttonText).toContain('Распознать');
+  expect(result.disabled).toBe(false);
+});
+
+test('пакетное распознавание показывает прогресс страниц и общий процент, затем восстанавливает кнопки', async ({ page }) => {
+  await startWithCleanProject(page);
+  const result = await page.evaluate(async () => {
+    const makeCanvas = () => { const canvas = document.createElement('canvas'); canvas.width = 1000; canvas.height = 1000; canvas.src = 'synthetic-batch-image'; return canvas; };
+    img = makeCanvas();
+    pages = [{ label: 1, role: 'calculation', texts: [] }, { label: 2, role: 'calculation', texts: [] }];
+    currentPageIndex = 1; zones = []; pdfTexts = [];
+    showPage = async index => { currentPageIndex = index; img = makeCanvas(); pdfTexts = []; };
+    detectPanelRects = () => [{ x: 200, y: 220, w: 300, h: 400 }];
+    scaleFromTexts = () => 1;
+    window.confirm = () => true; window.alert = () => {}; saveState = () => {}; scheduleSave = () => {};
+    const originalSetProgress = setRecognitionButtonProgress;
+    const events = [];
+    setRecognitionButtonProgress = (button, prefix, percent, stage) => {
+      events.push({ id: button && button.id, prefix, percent, stage });
+      originalSetProgress(button, prefix, percent, stage);
+    };
+    await batchAutoDetectPanels();
+    clearTimeout(saveTimeout); localStorage.clear();
+    setRecognitionButtonProgress = originalSetProgress;
+    return {
+      events,
+      currentPageIndex,
+      singleText: document.getElementById('btnAutoDetect').innerText,
+      batchText: document.getElementById('btnBatchDetect').innerText,
+      singleDisabled: document.getElementById('btnAutoDetect').disabled,
+      batchDisabled: document.getElementById('btnBatchDetect').disabled
+    };
+  });
+  const singleEvents = result.events.filter(event => event.id === 'btnAutoDetect');
+  const batchEvents = result.events.filter(event => event.id === 'btnBatchDetect');
+  expect(singleEvents.some(event => event.prefix === 'Страница 1/2' && event.stage === 'контуры 1/2')).toBe(true);
+  expect(singleEvents.some(event => event.prefix === 'Страница 2/2' && event.percent === 100)).toBe(true);
+  expect(batchEvents.some(event => event.prefix === 'Все 1/2' && event.percent >= 50)).toBe(true);
+  expect(batchEvents.some(event => event.prefix === 'Все 2/2' && event.percent === 100)).toBe(true);
+  expect(result.currentPageIndex).toBe(1);
+  expect(result.singleText).toContain('Распознать');
+  expect(result.batchText).toContain('Распознать все');
+  expect(result.singleDisabled).toBe(false);
+  expect(result.batchDisabled).toBe(false);
 });
 
 test('распознаёт локальные размеры рядом с зонами и не перезаписывает ручную правку', async ({ page }) => {
@@ -160,7 +273,7 @@ test('разделяет многоугольные панели и лувера
 });
 
 test('повторное распознавание сохраняет ручной артикул, размеры и количество без дублирования', async ({ page }) => {
-  await page.goto('/');
+  await startWithCleanProject(page);
   const result = await page.evaluate(async () => {
     img = document.createElement('canvas');
     img.width = 1200;
@@ -300,7 +413,7 @@ test('создаёт поля по артикулам даже без найде
 });
 
 test('позволяет вручную назначить артикул отдельной зоне', async ({ page }) => {
-  await page.goto('/');
+  await startWithCleanProject(page);
   const result = await page.evaluate(async () => {
     pages = [{ label: 1 }];
     currentPageIndex = 0;
@@ -378,6 +491,57 @@ test('при перелистывании список зон показывае
   });
   expect(result.firstArticles).toEqual(['K01-127X']);
   expect(result.secondArticles).toEqual(['K01-17N']);
+});
+
+test('кнопки распознавания показывают этап и помещают подпись на desktop и mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await startWithCleanProject(page);
+  await page.evaluate(() => {
+    document.getElementById('projectsView').style.display = 'none';
+    document.getElementById('editorView').style.display = 'flex';
+    saveState = () => {};
+    scheduleSave = () => {};
+  });
+  const inspectButtons = () => page.evaluate(() => {
+    for (const [id, prefix] of [['btnAutoDetect', 'Распознать'], ['btnBatchDetect', 'Распознать все']]) {
+      setRecognitionButtonProgress(document.getElementById(id), prefix, 43, 'контуры 1/2');
+    }
+    return ['btnAutoDetect', 'btnBatchDetect'].map(id => {
+      const button = document.getElementById(id), label = button.querySelector('.recognition-progress-label');
+      return {
+        text: button.innerText.replace(/\s+/g, ' ').trim(),
+        ariaLive: button.getAttribute('aria-live'),
+        ariaBusy: button.getAttribute('aria-busy'),
+        labelDisplay: getComputedStyle(label).display,
+        width: button.getBoundingClientRect().width,
+        clientWidth: button.clientWidth,
+        scrollWidth: button.scrollWidth
+      };
+    });
+  });
+  const desktop = await inspectButtons();
+  expect(desktop.map(button => button.text)).toEqual([
+    'Распознать · 43% · контуры 1/2',
+    'Распознать все · 43% · контуры 1/2'
+  ]);
+  for (const button of desktop) {
+    expect(button.ariaLive).toBe('polite');
+    expect(button.ariaBusy).toBe('true');
+    expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth + 1);
+    expect(button.width).toBeGreaterThan(46);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = await page.evaluate(() => ['btnAutoDetect', 'btnBatchDetect'].map(id => {
+    const button = document.getElementById(id), label = button.querySelector('.recognition-progress-label');
+    return { display: getComputedStyle(label).display, width: button.getBoundingClientRect().width, clientWidth: button.clientWidth, scrollWidth: button.scrollWidth };
+  }));
+  for (const button of mobile) {
+    expect(button.display).not.toBe('none');
+    expect(button.width).toBeGreaterThan(46);
+    expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth + 1);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
 });
 
 test('итоговый расчёт разделяет материалы по артикулам', async ({ page }) => {
