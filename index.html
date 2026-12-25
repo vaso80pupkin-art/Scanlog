@@ -91,7 +91,7 @@
         .zone-panel-thumb { width: 24px; height: 28px; flex: 0 0 24px; object-fit: cover; border: 1px solid var(--border); border-radius: 3px; background: var(--bg-input); vertical-align: middle; }
         .zone-article { color: var(--text-main); font-size: 11px; font-weight: 700; overflow-wrap: anywhere; }
         .zone-dimensions { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
-        .dim-input { width: 44px; min-width: 44px; max-width: none; flex: 0 0 auto; box-sizing: border-box; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); text-align: center; padding: 4px; border-radius: 4px; font-size: 16px; }
+        .dim-input { width: 44px; min-width: 44px; max-width: none; flex: 0 0 auto; box-sizing: border-box; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); text-align: center; padding: 4px; border-radius: 4px; font-size: 18px; touch-action: manipulation; }
         .zone-material-select { width: 100%; max-width: 230px; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); border-radius: 4px; padding: 3px 4px; font-size: 11px; }
         .zone-material-picker { width: 100%; max-width: 230px; margin-bottom: 4px; }
         .zone-material-picker .searchable-select-trigger { padding: 3px 6px; min-height: 24px; border-radius: 4px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3971,8 +3971,9 @@
         const pos = getPos(e);
         const constrainedPos = isDrawingRect ? constrainRectEnd(pos.x, pos.y) : constrainPointOutsideZones(pos);
         currentX = constrainedPos.x; currentY = constrainedPos.y;
-        if (!isResizing && !isMovingZone && !isDrawingRect && !isDrawingPoly && currentTool !== 'move') {
-            let cursor = 'crosshair';
+        if (!isResizing && !isMovingZone && !isDrawingRect && !isDrawingPoly) {
+            const isMoveTool = currentTool === 'move';
+            let cursor = isMoveTool ? 'grab' : 'crosshair';
             let hover = null;
             for (let i = zones.length - 1; i >= 0; i--) {
                 const z = zones[i];
@@ -3982,10 +3983,12 @@
                 else if (!z.isPoly) inside = pos.x >= z.x && pos.x <= z.x + z.w && pos.y >= z.y && pos.y <= z.y + z.h;
                 if (inside) { hover = z.id; break; }
             }
-            for (let z of zones) {
-                if (!isZoneOnCurrentPage(z)) continue;
-                for (let h of getZoneHandles(z)) {
-                    if (Math.hypot(pos.x - h.x, pos.y - h.y) < HANDLE_SIZE * 2) { cursor = h.cursor; hover = z.id; break; }
+            if (!isMoveTool) {
+                for (let z of zones) {
+                    if (!isZoneOnCurrentPage(z)) continue;
+                    for (let h of getZoneHandles(z)) {
+                        if (Math.hypot(pos.x - h.x, pos.y - h.y) < HANDLE_SIZE * 2) { cursor = h.cursor; hover = z.id; break; }
+                    }
                 }
             }
             canvas.style.cursor = cursor;

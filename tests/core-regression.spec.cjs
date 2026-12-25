@@ -828,4 +828,93 @@ test.describe('Регрессии состояния проекта', () => {
     // Размер стены и стеновые комплектующие не входят в итоговую сумму.
     expect(totalLine).toContain('10000.5');
   });
+
+  test('подсветка зоны по canvas работает при zoom/pan и любом активном инструменте', async ({ page }) => {
+    await openApp(page);
+    const result = await page.evaluate(() => {
+      pages = [{ label: 1 }];
+      currentPageIndex = 0;
+      zones = [{ id: 'zoom-hover-zone', type: 'panel', x: 250, y: 180, w: 200, h: 220,
+        realWidth: 1000, realHeight: 2000, qty: 1, pg: 0 }];
+      img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+      canvas.width = 1000;
+      canvas.height = 800;
+      canvas.style.display = 'block';
+      panX = 45;
+      panY = -30;
+      applyZoom(2.2);
+      const transformedRect = new DOMRect(100, 80, 2200, 1760);
+      canvas.getBoundingClientRect = () => transformedRect;
+      renderList();
+      const clientX = transformedRect.left + transformedRect.width * 0.35;
+      const clientY = transformedRect.top + transformedRect.height * 0.3625;
+      const tools = ['move', 'contour', 'autoContour', 'intelligentScissors'];
+      const results = tools.map(tool => {
+        setTool(tool);
+        hoveredZoneId = null;
+        canvas.dispatchEvent(new PointerEvent('pointermove', {
+          bubbles: true, pointerId: 77, pointerType: 'pen', clientX, clientY
+        }));
+        return { tool, hoveredZoneId };
+      });
+      return { results, cursor: canvas.style.cursor };
+    });
+    await expect(page.locator('#zone-item-zoom-hover-zone')).toHaveClass(/hovered/);
+    expect(result.results).toEqual([
+      { tool: 'move', hoveredZoneId: 'zoom-hover-zone' },
+      { tool: 'contour', hoveredZoneId: 'zoom-hover-zone' },
+      { tool: 'autoContour', hoveredZoneId: 'zoom-hover-zone' },
+      { tool: 'intelligentScissors', hoveredZoneId: 'zoom-hover-zone' }
+    ]);
+    expect(result.cursor).toBe('crosshair');
+  });
+
+  test('поля размеров на мобильном viewport не меняют масштаб canvas и блокируют жестовый zoom', async ({ page }) => {
+    const mobileContext = await page.context().browser().newContext({
+      baseURL: 'http://127.0.0.1:4174',
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 2
+    });
+    try {
+      const mobilePage = await mobileContext.newPage();
+      await openApp(mobilePage);
+      const initial = await mobilePage.evaluate(() => {
+        pages = [{ label: 1 }];
+        currentPageIndex = 0;
+        zones = [{ id: 'mobile-dimension-zone', type: 'panel', x: 100, y: 100, w: 180, h: 300,
+          realWidth: 1200, realHeight: 3000, qty: 1, pg: 0 }];
+        canvas.width = 1000;
+        canvas.height = 800;
+        applyZoom(1.4);
+        renderList();
+        redrawCanvas();
+        return { zoom: currentZoom, viewportScale: window.visualViewport?.scale ?? 1 };
+      });
+      await mobilePage.evaluate(() => toggleSidebar());
+      const widthInput = mobilePage.locator('#zone-item-mobile-dimension-zone .dim-input').first();
+      await widthInput.tap();
+      const touchBehavior = await widthInput.evaluate(input => ({
+        fontSize: parseFloat(getComputedStyle(input).fontSize),
+        touchAction: getComputedStyle(input).touchAction
+      }));
+      await widthInput.evaluate(input => {
+        input.value = '1234';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      const result = await mobilePage.evaluate(() => ({
+        zoom: currentZoom,
+        width: zones[0].realWidth,
+        viewportScale: window.visualViewport?.scale ?? 1
+      }));
+      expect(touchBehavior.fontSize).toBeGreaterThanOrEqual(16);
+      expect(touchBehavior.touchAction).toBe('manipulation');
+      expect(result.zoom).toBe(initial.zoom);
+      expect(result.viewportScale).toBe(initial.viewportScale);
+      expect(result.width).toBe(1234);
+    } finally {
+      await mobileContext.close();
+    }
+  });
 });
