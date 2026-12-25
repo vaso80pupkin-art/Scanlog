@@ -105,7 +105,7 @@ test('пакетное распознавание второго этажа со
   expect(result.pageZoneCounts.some(count => count > 0)).toBe(true);
 });
 
-test('пакетное распознавание 974 обрабатывает только развёртку и не синтезирует зоны поверх непокрытой полосы', async ({ page }) => {
+test('пакетное распознавание 974 сохраняет 10 зон развёртки и не размечает справочные страницы', async ({ page }) => {
   test.setTimeout(180000);
   await loadPdf(page, '974 визуал и развертка .pdf', 3);
   await page.evaluate(() => {
@@ -127,6 +127,6 @@ test('пакетное распознавание 974 обрабатывает �
   expect(result.pageRoles[0]).toBe('reference');
   expect(result.pageZoneCounts[0]).toBe(0);
   expect(result.pageZoneCounts[1]).toBe(0);
-  expect(result.pageZoneCounts[2]).toBe(4);
+  expect(result.pageZoneCounts[2]).toBe(10);
   expect(result.dimensions.every(([width, height]) => width <= 6000 && height <= 6000)).toBe(true);
 });

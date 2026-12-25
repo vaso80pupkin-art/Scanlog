@@ -91,7 +91,8 @@
         .zone-panel-thumb { width: 24px; height: 28px; flex: 0 0 24px; object-fit: cover; border: 1px solid var(--border); border-radius: 3px; background: var(--bg-input); vertical-align: middle; }
         .zone-article { color: var(--text-main); font-size: 11px; font-weight: 700; overflow-wrap: anywhere; }
         .zone-dimensions { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
-        .dim-input { width: 44px; min-width: 44px; max-width: none; flex: 0 0 auto; box-sizing: border-box; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); text-align: center; padding: 4px; border-radius: 4px; font-size: 18px; touch-action: manipulation; }
+        .dim-input { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; max-width: none; flex: 0 0 auto; box-sizing: border-box; appearance: none; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); text-align: center; padding: 4px; border-radius: 4px; font: inherit; font-size: 18px; line-height: 1.2; touch-action: manipulation; cursor: pointer; }
+        .dim-input:hover, .dim-input:focus-visible { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--glow); }
         .zone-material-select { width: 100%; max-width: 230px; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); border-radius: 4px; padding: 3px 4px; font-size: 11px; }
         .zone-material-picker { width: 100%; max-width: 230px; margin-bottom: 4px; }
         .zone-material-picker .searchable-select-trigger { padding: 3px 6px; min-height: 24px; border-radius: 4px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -228,6 +229,20 @@
         .modal-overlay { display: none; position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,0.7); }
         #modalOverlay { position: absolute; inset: 0; background: transparent; pointer-events: none; }
         #modalOverlay .modal { pointer-events: auto; left: 50%; right: auto; bottom: 12px; width: min(320px, calc(100% - 20px)); transform: translateX(-50%); }
+        .dimension-keypad-overlay { display: none; position: fixed; inset: 0; z-index: 1200; align-items: flex-end; justify-content: center; padding: 12px 12px max(12px, env(safe-area-inset-bottom)); background: rgba(0, 0, 0, 0.58); overscroll-behavior: contain; touch-action: manipulation; }
+        .dimension-keypad-panel { width: min(360px, 100%); max-height: calc(100vh - 24px); overflow-y: auto; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-panel); color: var(--text-main); box-shadow: 0 12px 40px var(--shadow); }
+        .dimension-keypad-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .dimension-keypad-title { display: block; font-size: 16px; font-weight: 700; }
+        .dimension-keypad-subtitle { display: block; margin-top: 3px; color: var(--text-muted); font-size: 12px; }
+        .dimension-keypad-close { width: 38px; height: 38px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-input); color: var(--text-main); font-size: 22px; cursor: pointer; touch-action: manipulation; }
+        .dimension-keypad-display { min-height: 52px; display: flex; align-items: center; justify-content: flex-end; margin: 12px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-dark); color: var(--text-main); font-size: 26px; font-variant-numeric: tabular-nums; }
+        .dimension-keypad-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+        .dimension-keypad-key { min-height: 48px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-input); color: var(--text-main); font: inherit; font-size: 20px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+        .dimension-keypad-key:hover, .dimension-keypad-key:focus-visible, .dimension-keypad-close:focus-visible { border-color: var(--accent); outline: 2px solid var(--glow); outline-offset: 1px; }
+        .dimension-keypad-key[data-action] { font-size: 13px; }
+        .dimension-keypad-error { min-height: 18px; margin-top: 6px; color: var(--danger); font-size: 12px; }
+        .dimension-keypad-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .dimension-keypad-actions .btn-action { min-height: 42px; }
         .dimension-inputs { display: flex; align-items: center; gap: 8px; }
         .dimension-inputs .dimension-input { flex: 1; min-width: 0; }
         .dimension-separator { color: var(--accent); font-size: 20px; font-weight: 700; line-height: 1; }
@@ -4580,9 +4595,9 @@
                         </div>
                     </div>
                     <div class="zone-dimensions">
-                        <input type="number" class="dim-input" style="width:${dimensionInputWidth(z.realWidth)}px" value="${z.realWidth}" oninput="fitDimensionInput(this)" onchange="changeDimension(${i}, 'realWidth', this.value)" onclick="event.stopPropagation()" title="Ширина, мм">
+                        <button type="button" class="dim-input" style="width:${dimensionInputWidth(z.realWidth)}px" onclick="event.stopPropagation(); openDimensionKeypad(${i}, 'realWidth')" aria-label="Ширина, ${z.realWidth} миллиметров" title="Изменить ширину, мм">${z.realWidth}</button>
                         <span style="font-size: 11px; color: var(--text-muted);">×</span>
-                        <input type="number" class="dim-input" style="width:${dimensionInputWidth(z.realHeight)}px" value="${z.realHeight}" oninput="fitDimensionInput(this)" onchange="changeDimension(${i}, 'realHeight', this.value)" onclick="event.stopPropagation()" title="Высота, мм">
+                        <button type="button" class="dim-input" style="width:${dimensionInputWidth(z.realHeight)}px" onclick="event.stopPropagation(); openDimensionKeypad(${i}, 'realHeight')" aria-label="Высота, ${z.realHeight} миллиметров" title="Изменить высоту, мм">${z.realHeight}</button>
                         ${dimensionStatus(z)}
                         ${louverBadge(z)}
                     </div>
@@ -4622,9 +4637,73 @@
         const text = String(value ?? '').trim();
         return Math.max(44, 26 + Math.max(1, text.length) * 10);
     }
-    function fitDimensionInput(input) {
-        if (input) input.style.width = dimensionInputWidth(input.value) + 'px';
+    let dimensionKeypadState = null;
+    function updateDimensionKeypadDisplay() {
+        const display = document.getElementById('dimensionKeypadDisplay');
+        const error = document.getElementById('dimensionKeypadError');
+        if (display) display.textContent = dimensionKeypadState?.value || '—';
+        if (error) error.textContent = '';
     }
+    function openDimensionKeypad(i, field) {
+        const zone = zones[i];
+        if (!zone || !['realWidth', 'realHeight'].includes(field)) return;
+        dimensionKeypadState = { i, field, value: String(zone[field] ?? '') };
+        const overlay = document.getElementById('dimensionKeypadOverlay');
+        const title = document.getElementById('dimensionKeypadTitle');
+        if (!overlay) { dimensionKeypadState = null; return; }
+        if (title) title.textContent = field === 'realWidth' ? 'Ширина, мм' : 'Высота, мм';
+        updateDimensionKeypadDisplay();
+        overlay.style.display = 'flex';
+        overlay.setAttribute('aria-hidden', 'false');
+    }
+    function closeDimensionKeypad() {
+        const overlay = document.getElementById('dimensionKeypadOverlay');
+        if (overlay) {
+            overlay.style.display = 'none';
+            overlay.setAttribute('aria-hidden', 'true');
+        }
+        dimensionKeypadState = null;
+    }
+    function dimensionKeypadPress(digit) {
+        if (!dimensionKeypadState || !/^\d$/.test(String(digit))) return;
+        dimensionKeypadState.value = dimensionKeypadState.value === '0'
+            ? String(digit)
+            : dimensionKeypadState.value + String(digit);
+        updateDimensionKeypadDisplay();
+    }
+    function dimensionKeypadBackspace() {
+        if (!dimensionKeypadState) return;
+        dimensionKeypadState.value = dimensionKeypadState.value.slice(0, -1);
+        updateDimensionKeypadDisplay();
+    }
+    function dimensionKeypadClear() {
+        if (!dimensionKeypadState) return;
+        dimensionKeypadState.value = '';
+        updateDimensionKeypadDisplay();
+    }
+    function dimensionKeypadCommit() {
+        if (!dimensionKeypadState) return;
+        const value = Number(dimensionKeypadState.value);
+        if (!Number.isFinite(value) || value <= 0) {
+            const error = document.getElementById('dimensionKeypadError');
+            if (error) error.textContent = 'Введите размер больше нуля.';
+            return;
+        }
+        const { i, field } = dimensionKeypadState;
+        closeDimensionKeypad();
+        changeDimension(i, field, value);
+    }
+    function handleDimensionKeypadKeydown(event) {
+        if (!dimensionKeypadState) return;
+        if (/^\d$/.test(event.key)) dimensionKeypadPress(event.key);
+        else if (event.key === 'Backspace') dimensionKeypadBackspace();
+        else if (event.key === 'Enter') dimensionKeypadCommit();
+        else if (event.key === 'Escape') closeDimensionKeypad();
+        else return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }
+    document.addEventListener('keydown', handleDimensionKeypadKeydown, true);
     function changeDimension(i, field, v) {
         const n = parseFloat(v);
         if (!isNaN(n) && n > 0) { pushHistory(); zones[i][field] = n; zones[i].sizeManual = 1; zones[i].dimensionsAuto = 0; zones[i].dimensionSource = 'manual'; redrawCanvas(); renderList(); calculate(); scheduleSave(); }
@@ -5376,7 +5455,8 @@
             return simplified.length >= 6 ? simplified : points;
         };
         const hasExplicitUncoveredArea = pdfTexts.some(item => /не\s*обшива(?:ется|ть)|необшива/i.test(String(item.s || '')));
-        if (hasExplicitUncoveredArea) return base.map((candidate, index) => is974 && index === 0
+        // В заказе 974 пометка относится к незаполняемой области, но верхние детали развёртки остаются реальными зонами.
+        if (hasExplicitUncoveredArea && !is974) return base.map((candidate, index) => is974 && index === 0
             ? { ...candidate, isPoly: true, points: simplifySpecialPolygon(candidate.points) }
             : asRectangle(candidate));
         const topY = Math.min(...base.map(r => r.y));
@@ -6473,6 +6553,37 @@
     document.addEventListener('keydown',function(e){if(e.key==='Escape'){const contour=document.getElementById('contourSettings');if(contour&&contour.classList.contains('open')){contour.classList.remove('open');return}if(catLb.style.display==='block')catLbClose();else if(catM.style.display==='block')catClose()}});
     catInit();
 </script>
+<div class="dimension-keypad-overlay" id="dimensionKeypadOverlay" aria-hidden="true" onclick="closeDimensionKeypad()">
+    <section class="dimension-keypad-panel" role="dialog" aria-modal="true" aria-labelledby="dimensionKeypadTitle" onclick="event.stopPropagation()">
+        <div class="dimension-keypad-header">
+            <div>
+                <strong class="dimension-keypad-title" id="dimensionKeypadTitle">Изменить размер</strong>
+                <span class="dimension-keypad-subtitle">Введите размер в миллиметрах</span>
+            </div>
+            <button type="button" class="dimension-keypad-close" aria-label="Закрыть" onclick="closeDimensionKeypad()">×</button>
+        </div>
+        <div class="dimension-keypad-display" id="dimensionKeypadDisplay" aria-live="polite">—</div>
+        <div class="dimension-keypad-grid">
+            <button type="button" class="dimension-keypad-key" data-digit="1" onclick="dimensionKeypadPress('1')">1</button>
+            <button type="button" class="dimension-keypad-key" data-digit="2" onclick="dimensionKeypadPress('2')">2</button>
+            <button type="button" class="dimension-keypad-key" data-digit="3" onclick="dimensionKeypadPress('3')">3</button>
+            <button type="button" class="dimension-keypad-key" data-digit="4" onclick="dimensionKeypadPress('4')">4</button>
+            <button type="button" class="dimension-keypad-key" data-digit="5" onclick="dimensionKeypadPress('5')">5</button>
+            <button type="button" class="dimension-keypad-key" data-digit="6" onclick="dimensionKeypadPress('6')">6</button>
+            <button type="button" class="dimension-keypad-key" data-digit="7" onclick="dimensionKeypadPress('7')">7</button>
+            <button type="button" class="dimension-keypad-key" data-digit="8" onclick="dimensionKeypadPress('8')">8</button>
+            <button type="button" class="dimension-keypad-key" data-digit="9" onclick="dimensionKeypadPress('9')">9</button>
+            <button type="button" class="dimension-keypad-key" data-action="backspace" id="dimensionKeypadBackspace" aria-label="Удалить последнюю цифру" onclick="dimensionKeypadBackspace()">⌫</button>
+            <button type="button" class="dimension-keypad-key" data-digit="0" onclick="dimensionKeypadPress('0')">0</button>
+            <button type="button" class="dimension-keypad-key" data-action="clear" id="dimensionKeypadClear" onclick="dimensionKeypadClear()">Очистить</button>
+        </div>
+        <div class="dimension-keypad-error" id="dimensionKeypadError" role="status" aria-live="polite"></div>
+        <div class="dimension-keypad-actions">
+            <button type="button" class="btn-action" id="dimensionKeypadCancel" onclick="closeDimensionKeypad()">Отмена</button>
+            <button type="button" class="btn-action btn-primary" id="dimensionKeypadDone" onclick="dimensionKeypadCommit()">Готово</button>
+        </div>
+    </section>
+</div>
 <script src="assets/panel-thumbnails/manifest.js"></script>
 </body>
 </html>

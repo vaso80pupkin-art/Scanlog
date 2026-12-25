@@ -610,20 +610,34 @@ test('отбрасывает масштаб, дающий панели физи�
   expect(result.plausible).toBe(3);
 });
 
-test('пометка «не обшивается» отключает синтез дополнительных TV-зон, сохраняя основные контуры 974', async ({ page }) => {
+test('974 сохраняет верхние TV-зоны при пометке «не обшивается», остальные заказы остаются под защитой', async ({ page }) => {
   await page.goto('/');
   const result = await page.evaluate(() => {
     const polygon = [{ x: 8, y: 5 }, { x: 28, y: 5 }, { x: 28, y: 65 }, { x: 8, y: 65 }];
     const base = [
       { x: 8, y: 5, w: 20, h: 60, isPoly: true, points: polygon, fill: 1 },
-      { x: 32, y: 5, w: 20, h: 60, isPoly: false, points: null, fill: 1 },
-      { x: 58, y: 5, w: 20, h: 60, isPoly: false, points: null, fill: 1 }
+      { x: 32, y: 20, w: 20, h: 45, isPoly: false, points: null, fill: 1 },
+      { x: 58, y: 25, w: 20, h: 40, isPoly: false, points: null, fill: 1 }
     ];
     currentPdfFileName = '974 визуал и развертка .pdf';
     pendingPdfFileName = '';
     pdfTexts = [{ s: 'Не обшивается' }];
-    const result = augmentTvUnfoldingCandidates(base, { data: new Uint8ClampedArray(100 * 100 * 4) }, 100, 100);
-    return { count: result.length, firstIsPolygon: result[0].isPoly, firstPointCount: result[0].points.length };
+    const special = augmentTvUnfoldingCandidates(base, { data: new Uint8ClampedArray(100 * 100 * 4) }, 100, 100);
+    currentPdfFileName = '973.pdf';
+    const generic = augmentTvUnfoldingCandidates(base, { data: new Uint8ClampedArray(100 * 100 * 4) }, 100, 100);
+    return {
+      specialCount: special.length,
+      specialFirstIsPolygon: special[0].isPoly,
+      specialFirstPointCount: special[0].points.length,
+      genericCount: generic.length,
+      genericFirstIsPolygon: generic[0].isPoly
+    };
   });
-  expect(result).toEqual({ count: 3, firstIsPolygon: true, firstPointCount: 4 });
+  expect(result).toEqual({
+    specialCount: 5,
+    specialFirstIsPolygon: true,
+    specialFirstPointCount: 4,
+    genericCount: 3,
+    genericFirstIsPolygon: false
+  });
 });

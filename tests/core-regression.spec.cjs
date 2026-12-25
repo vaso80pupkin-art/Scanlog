@@ -668,35 +668,51 @@ test.describe('Регрессии состояния проекта', () => {
     expect(result.beyondThreshold).toEqual({ x: 720, y: 440 });
   });
 
-  test('поля ширины и высоты зоны расширяются по введённому размеру', async ({ page }) => {
+  test('размеры зоны редактируются встроенной цифровой панелью и поле расширяется под длинное число', async ({ page }) => {
     await openApp(page);
     const result = await page.evaluate(() => {
       pages = [{ label: 1 }];
       currentPageIndex = 0;
       zones = [{ id: 'dimensions-zone', type: 'panel', panelArt: 'K01-53N', x: 10, y: 10, w: 100, h: 100, realWidth: 9, realHeight: 12345, pg: 0 }];
       renderList();
-      const inputs = document.querySelectorAll('.dim-input');
-      const before = Array.from(inputs).map(input => parseFloat(input.style.width));
-      inputs[0].value = '123456';
-      fitDimensionInput(inputs[0]);
+      const fields = document.querySelectorAll('.dim-input');
+      const before = Array.from(fields).map(field => parseFloat(field.style.width));
+      openDimensionKeypad(0, 'realWidth');
+      dimensionKeypadClear();
+      for (const digit of '123') dimensionKeypadPress(digit);
+      const preview = document.getElementById('dimensionKeypadDisplay').textContent;
+      closeDimensionKeypad();
+      const canceledValue = zones[0].realWidth;
+      openDimensionKeypad(0, 'realWidth');
+      dimensionKeypadClear();
+      for (const digit of '123456') dimensionKeypadPress(digit);
+      dimensionKeypadCommit();
+      const updatedFields = document.querySelectorAll('.dim-input');
       return {
         before,
-        after: parseFloat(inputs[0].style.width),
+        preview,
+        canceledValue,
+        after: parseFloat(updatedFields[0].style.width),
         short: dimensionInputWidth(9),
         long: dimensionInputWidth(12345),
         changed: dimensionInputWidth(123456),
-        actual: Array.from(inputs).map(input => ({
-          rectWidth: input.getBoundingClientRect().width,
-          computedWidth: getComputedStyle(input).width,
-          value: input.value
-        }))
+        actual: Array.from(updatedFields).map(field => ({
+          rectWidth: field.getBoundingClientRect().width,
+          computedWidth: getComputedStyle(field).width,
+          value: field.textContent.trim()
+        })),
+        overlayHidden: document.getElementById('dimensionKeypadOverlay').getAttribute('aria-hidden') === 'true'
       };
     });
     expect(result.before[0]).toBe(result.short);
     expect(result.before[1]).toBe(result.long);
+    expect(result.preview).toBe('123');
+    expect(result.canceledValue).toBe(9);
     expect(result.after).toBeGreaterThan(result.before[0]);
     expect(result.actual[0].rectWidth).toBe(result.changed);
     expect(result.actual[1].rectWidth).toBe(result.long);
+    expect(result.actual[0].value).toBe('123456');
+    expect(result.overlayHidden).toBe(true);
   });
 
   test('ручка зоны изменяет её размер, а не создаёт новую область', async ({ page }) => {
@@ -893,26 +909,35 @@ test.describe('Регрессии состояния проекта', () => {
         return { zoom: currentZoom, viewportScale: window.visualViewport?.scale ?? 1 };
       });
       await mobilePage.evaluate(() => toggleSidebar());
-      const widthInput = mobilePage.locator('#zone-item-mobile-dimension-zone .dim-input').first();
-      await widthInput.tap();
-      const touchBehavior = await widthInput.evaluate(input => ({
-        fontSize: parseFloat(getComputedStyle(input).fontSize),
-        touchAction: getComputedStyle(input).touchAction
+      const widthField = mobilePage.locator('#zone-item-mobile-dimension-zone .dim-input').first();
+      await widthField.tap();
+      const touchBehavior = await widthField.evaluate(field => ({
+        fontSize: parseFloat(getComputedStyle(field).fontSize),
+        touchAction: getComputedStyle(field).touchAction,
+        tagName: field.tagName,
+        activeElementIsInput: document.activeElement?.tagName === 'INPUT',
+        keypadVisible: document.getElementById('dimensionKeypadOverlay').style.display === 'flex'
       }));
-      await widthInput.evaluate(input => {
-        input.value = '1234';
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-      });
+      await mobilePage.locator('#dimensionKeypadClear').tap();
+      for (const digit of '1234') {
+        await mobilePage.locator(`#dimensionKeypadOverlay [data-digit="${digit}"]`).tap();
+      }
+      await mobilePage.locator('#dimensionKeypadDone').tap();
       const result = await mobilePage.evaluate(() => ({
         zoom: currentZoom,
         width: zones[0].realWidth,
-        viewportScale: window.visualViewport?.scale ?? 1
+        viewportScale: window.visualViewport?.scale ?? 1,
+        keypadHidden: document.getElementById('dimensionKeypadOverlay').getAttribute('aria-hidden') === 'true'
       }));
       expect(touchBehavior.fontSize).toBeGreaterThanOrEqual(16);
       expect(touchBehavior.touchAction).toBe('manipulation');
+      expect(touchBehavior.tagName).toBe('BUTTON');
+      expect(touchBehavior.activeElementIsInput).toBe(false);
+      expect(touchBehavior.keypadVisible).toBe(true);
       expect(result.zoom).toBe(initial.zoom);
       expect(result.viewportScale).toBe(initial.viewportScale);
       expect(result.width).toBe(1234);
+      expect(result.keypadHidden).toBe(true);
     } finally {
       await mobileContext.close();
     }
