@@ -2878,7 +2878,10 @@
             .join(' ')
             .toLocaleLowerCase('ru-RU');
         if (/развёртк|развертк/.test(text)) return 'calculation';
-        if (/визуализац|рендер|логотип/.test(text)) return 'reference';
+        const priceTable = /цена\s+розницы/.test(text) && /цена\s+партн[её]рск/.test(text) && /артикул/.test(text);
+        const productCard = /каталог\s+продукции/.test(text) ||
+            (/цена\s*:?/.test(text) && /бамбуковая\s+панель|фурнитура|лувер/.test(text) && /₸|тенге/.test(text));
+        if (/визуализац|рендер|логотип/.test(text) || priceTable || productCard) return 'reference';
         return fallback === 'reference' ? 'reference' : 'calculation';
     }
     function pageRoleLabel(role) {
@@ -5369,6 +5372,10 @@
             const simplified = autoContourOrthogonal(points.map(p => ({ x: p.x, y: p.y })), 14);
             return simplified.length >= 6 ? simplified : points;
         };
+        const hasExplicitUncoveredArea = pdfTexts.some(item => /не\s*обшива(?:ется|ть)|необшива/i.test(String(item.s || '')));
+        if (hasExplicitUncoveredArea) return base.map((candidate, index) => is974 && index === 0
+            ? { ...candidate, isPoly: true, points: simplifySpecialPolygon(candidate.points) }
+            : asRectangle(candidate));
         const topY = Math.min(...base.map(r => r.y));
         const out = [is974
             ? { ...base[0], isPoly: true, points: simplifySpecialPolygon(base[0].points) }
@@ -5515,7 +5522,7 @@
         if (isTvUnfolding) return augmentTvUnfoldingCandidates(detectFilledPanelComponents(imgData, W, H), imgData, W, H);
         return result;
     }
-    detectPanelRects.geometryVersion = 4;
+    detectPanelRects.geometryVersion = 5;
     function textNumbers() {
         return pdfTexts.map(t => t.s.replace(/\s/g, '')).filter(s => /^\d{3,5}$/.test(s)).map(Number).filter(n => n >= 100);
     }
@@ -5528,7 +5535,11 @@
         rects.forEach(r => ds.push(r.w, r.h));
         let best = 0, bs = 0;
         for (const n of ns) for (const dd of ds) {
-            const r = n / dd; let s = 0;
+            const r = n / dd;
+            // Не принимать калибровку, которая превращает контур в габарит
+            // размером в несколько стен: обычно это общий размер или ошибка OCR.
+            if (!Number.isFinite(r) || r <= 0 || ds.some(d => !Number.isFinite(d * r) || d * r < 20 || d * r > 6000)) continue;
+            let s = 0;
             for (const n2 of ns) for (const d2 of ds) if (Math.abs(n2 / d2 / r - 1) < 0.012) s++;
             if (s > bs) { bs = s; best = r; }
         }
@@ -6251,9 +6262,11 @@
         const calculationPageIndexes = pages.map((page, index) => ({ page, index }))
             .filter(item => normalizePageRole(item.page.role, item.page.texts) === 'calculation')
             .map(item => item.index);
-        const pagesToProcess = calculationPageIndexes.length
-            ? calculationPageIndexes
-            : pages.map((_, index) => index);
+        if (!calculationPageIndexes.length) {
+            alert('Расчётные развёртки не найдены. Справочные страницы и каталоги пропущены.');
+            return { processed: 0, skipped: pages.length, noCalculationPages: true };
+        }
+        const pagesToProcess = calculationPageIndexes;
         if (!confirm(`Распознать расчётные страницы (${pagesToProcess.length} из ${pages.length})?\nСправочные страницы и визуализации будут пропущены.\nСуществующие ручные зоны и исправления размеров сохранятся.`)) return;
 
         const originalPage = currentPageIndex;

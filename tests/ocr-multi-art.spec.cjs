@@ -559,3 +559,71 @@ test('итоговый расчёт разделяет материалы по �
   expect(result.panels).toEqual(['K01-127X', 'H006-H']);
   expect(result.louvers).toEqual(['K01-17N']);
 });
+
+test('распознаёт прайс и карточку каталога как справочные страницы', async ({ page }) => {
+  await page.goto('/');
+  const roles = await page.evaluate(() => ({
+    price: pageRoleFromTexts([
+      { s: 'Описание Артикул Цена розницы Цена партнерская' },
+      { s: 'БП Серия Дерево H006-H 50 000 35 000' }
+    ]),
+    productCard: pageRoleFromTexts([
+      { s: 'FORONE H006-H Цена: Бамбуковая панель Серия Дерево 50 000 ₸' }
+    ]),
+    drawing: pageRoleFromTexts([{ s: 'ТВ зона (развертка)' }])
+  }));
+  expect(roles).toEqual({ price: 'reference', productCard: 'reference', drawing: 'calculation' });
+});
+
+test('пакетное распознавание не запускается, если выбраны только справочные страницы', async ({ page }) => {
+  await startWithCleanProject(page);
+  const result = await page.evaluate(async () => {
+    pages = [
+      { label: 1, role: 'reference', texts: [{ s: 'Цена розницы Цена партнерская Артикул' }] },
+      { label: 2, role: 'reference', texts: [{ s: 'Бамбуковая панель Цена 50 000 ₸' }] }
+    ];
+    currentPageIndex = 0;
+    zones = [];
+    let alertText = '';
+    window.alert = text => { alertText = text; };
+    const outcome = await batchAutoDetectPanels();
+    clearTimeout(saveTimeout);
+    localStorage.clear();
+    return { outcome, alertText, currentPageIndex, zoneCount: zones.length };
+  });
+  expect(result.outcome).toEqual({ processed: 0, skipped: 2, noCalculationPages: true });
+  expect(result.alertText).toContain('Расчётные развёртки не найдены');
+  expect(result.currentPageIndex).toBe(0);
+  expect(result.zoneCount).toBe(0);
+});
+
+test('отбрасывает масштаб, дающий панели физически невозможные габариты', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    pdfTexts = [{ s: '30100' }];
+    const impossible = scaleFromTexts([{ w: 400, h: 1000 }]);
+    pdfTexts = [{ s: '1200' }, { s: '3000' }];
+    const plausible = scaleFromTexts([{ w: 400, h: 1000 }]);
+    return { impossible, plausible };
+  });
+  expect(result.impossible).toBe(0);
+  expect(result.plausible).toBe(3);
+});
+
+test('пометка «не обшивается» отключает синтез дополнительных TV-зон, сохраняя основные контуры 974', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    const polygon = [{ x: 8, y: 5 }, { x: 28, y: 5 }, { x: 28, y: 65 }, { x: 8, y: 65 }];
+    const base = [
+      { x: 8, y: 5, w: 20, h: 60, isPoly: true, points: polygon, fill: 1 },
+      { x: 32, y: 5, w: 20, h: 60, isPoly: false, points: null, fill: 1 },
+      { x: 58, y: 5, w: 20, h: 60, isPoly: false, points: null, fill: 1 }
+    ];
+    currentPdfFileName = '974 визуал и развертка .pdf';
+    pendingPdfFileName = '';
+    pdfTexts = [{ s: 'Не обшивается' }];
+    const result = augmentTvUnfoldingCandidates(base, { data: new Uint8ClampedArray(100 * 100 * 4) }, 100, 100);
+    return { count: result.length, firstIsPolygon: result[0].isPoly, firstPointCount: result[0].points.length };
+  });
+  expect(result).toEqual({ count: 3, firstIsPolygon: true, firstPointCount: 4 });
+});

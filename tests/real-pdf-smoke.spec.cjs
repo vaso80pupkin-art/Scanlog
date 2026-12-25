@@ -104,3 +104,29 @@ test('пакетное распознавание второго этажа со
   expect(result.pagesWithZones.every(index => index >= 0 && index < 3)).toBe(true);
   expect(result.pageZoneCounts.some(count => count > 0)).toBe(true);
 });
+
+test('пакетное распознавание 974 обрабатывает только развёртку и не синтезирует зоны поверх непокрытой полосы', async ({ page }) => {
+  test.setTimeout(180000);
+  await loadPdf(page, '974 визуал и развертка .pdf', 3);
+  await page.evaluate(() => {
+    window.confirm = () => true;
+    window.prompt = () => '';
+    window.alert = () => {};
+  });
+  await page.locator('#btnBatchDetect').click();
+  await page.waitForFunction(() => !recognitionInProgress, null, { timeout: 160000 });
+  const result = await page.evaluate(() => ({
+    currentPage: currentPageIndex,
+    pageCount: pages.length,
+    pageRoles: pages.map(page => page.role),
+    pageZoneCounts: pages.map((_, index) => zones.filter(zone => Number(zone.pg) === index).length),
+    dimensions: zones.map(zone => [Number(zone.realWidth) || 0, Number(zone.realHeight) || 0])
+  }));
+  expect(result.currentPage).toBe(0);
+  expect(result.pageCount).toBe(3);
+  expect(result.pageRoles[0]).toBe('reference');
+  expect(result.pageZoneCounts[0]).toBe(0);
+  expect(result.pageZoneCounts[1]).toBe(0);
+  expect(result.pageZoneCounts[2]).toBe(4);
+  expect(result.dimensions.every(([width, height]) => width <= 6000 && height <= 6000)).toBe(true);
+});
