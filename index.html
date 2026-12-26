@@ -585,7 +585,7 @@
                     <button class="btn-action recognition-progress-button" id="btnAutoDetect" onclick="autoDetectPanels()" title="Распознать панели и размеры по PDF" aria-live="polite"><i class="fas fa-magic" style="color:var(--accent)"></i> <span>Распознать</span></button>
                     <span class="learning-status" id="learningFileStatus" aria-live="polite">Примеры применяются только после загрузки файла и при достаточном количестве разметок</span>
                     <input type="file" id="learningFileInput" accept=".json,application/json" style="display:none" onchange="loadLearningFile(event)">
-                    <button class="btn-action recognition-progress-button" id="btnBatchDetect" onclick="batchAutoDetectPanels()" title="Распознать все загруженные страницы" aria-live="polite"><i class="fas fa-layer-group" style="color:var(--accent)"></i> <span>Распознать все</span></button>
+                    <button class="btn-action recognition-progress-button" id="btnBatchDetect" onclick="detectByProfileLines()" title="Распознать по синим линиям профиля все загруженные страницы" aria-live="polite"><i class="fas fa-border-all" style="color:var(--accent)"></i> <span>По профилю</span></button>
                     <button class="btn-action btn-primary" id="btnLoadFile" onclick="document.getElementById('fileInput').click()">
                         <i class="fas fa-file-import"></i> <span id="btnLoadFileText">Загрузить файл</span><span class="file-upload-progress" id="fileUploadProgress" aria-live="polite">0%</span>
                         <input type="file" id="fileInput" accept="application/pdf,.pdf" style="display:none" onchange="loadFile(event)">
@@ -6002,6 +6002,364 @@
         await w.terminate();
         if (pages[currentPageIndex]) pages[currentPageIndex].texts = pdfTexts.map(t => ({ ...t }));
     }
+    async function detectByProfilePage(page, options = {}) {
+        if (!img.src || !img.width) { alert('Сначала загрузите PDF-развёртку.'); return; }
+        if (recognitionInProgress) return;
+        recognitionInProgress = true; updatePagerUI();
+        page = Number.isInteger(page) ? page : currentPageIndex;
+        let worker;
+        try {
+            const W = img.width, H = img.height, source = createOriginalRecognitionCanvas(img, W, H);
+            const silent = options.silent === true;
+            const data = source.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+            if (profileHasDiagonals(data, W, H)) { if (!silent) alert('На чертеже есть косые профили: этот способ их пока не поддерживает. Зоны не изменены.'); return { page, found: 0, skipped: true, reason: 'diagonal' }; }
+            const found = profileFindZones(data, W, H);
+            if (!found.length) return { page, found: 0, skipped: true };
+            if (!window.Tesseract) await new Promise((ok, no) => {
+                const s = document.createElement('script');
+                s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+                s.onload = ok; s.onerror = no; document.head.appendChild(s);
+            });
+            worker = await Tesseract.createWorker('eng');
+            await worker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '7' });
+            const boxes = found.map(z => profileFindLabels(data, W, H, z));
+            // Подписи ширины у соседних зон стоят на одной высоте: найденную строку проверяем по центру каждой зоны.
+            const rows = [];
+            boxes.flat().filter(b => b.w > b.h * 1.2 && b.h >= 10 && b.h <= H * 0.02)
+                .forEach(b => { if (!rows.some(r => Math.abs(r.y - b.y) < b.h)) rows.push(b); });
+            for (let i = 0; i < found.length; i++) {
+                const z = found[i];
+                z.numbers = [];
+                const probes = rows.filter(r => r.y >= z.y && r.y + r.h <= z.y + z.h).map(r => {
+                    const w = Math.min(z.w - 8, Math.round(r.h * 3.2));
+                    return { x: Math.round(z.x + (z.w - w) / 2), y: r.y, w: Math.max(w, Math.round(r.h * 1.3)), h: r.h };
+                });
+                for (const box of boxes[i].concat(probes)) z.numbers.push(...await profileReadLabel(worker, source, box));
+            }
+            const scale = profilePickScale(found);
+            if (!scale) return { page, found: found.length, skipped: true, reason: 'scale' };
+            const stamp = readStamp();
+            const materials = stamp.materials.length ? stamp.materials : [{ type: 'panel', art: stamp.art || document.getElementById('panelType').value }];
+            pushHistory();
+            const kept = z => zonePageIndex(z) !== page || !z.auto || z.sizeManual;
+            const manual = zones.filter(z => zonePageIndex(z) === page && kept(z));
+            zones = zones.filter(kept);
+            // У соседних зон с общими краями размер один: прочитанную подпись переносим на остальные.
+            const tol = Math.max(4, W * 0.004);
+            const dims = found.map(r => ({ w: profileDimension(r.numbers, r.w, scale), h: profileDimension(r.numbers, r.h, scale) }));
+            const share = (key, start, len) => found.forEach((r, i) => {
+                if (dims[i][key].source === 'local') return;
+                const same = found.map((q, j) => ({ q, d: dims[j][key] }))
+                    // Для высоты достаточно равной длины в пикселях (с запасом на край без профиля).
+                .filter(o => o.d.source === 'local' && Math.abs(o.q[len] - r[len]) <= (key === 'h' ? tol * 2 : tol) &&
+                    (key === 'h' || Math.abs(o.q[start] - r[start]) <= tol));
+                if (!same.length) return;
+                const count = v => same.filter(o => o.d.value === v).length;
+                const value = same.map(o => o.d.value).sort((a, b) => count(b) - count(a))[0];
+                dims[i][key] = { value, source: 'local' };
+            });
+            share('h', 'y', 'h');
+            share('w', 'x', 'w');
+            // Если прочитанные подписи объясняют меньше половины размеров, масштаб, скорее всего, ложный.
+            const confirmed = dims.reduce((n, d) => n + (d.w.source === 'local') + (d.h.source === 'local'), 0);
+            const widthsRead = dims.filter(d => d.w.source === 'local').length;
+            if (confirmed < dims.length || widthsRead * 2 < dims.length) {
+                return { page, found: found.length, skipped: true, reason: 'dimensions' };
+            }
+            let guessed = 0, added = 0;
+            found.forEach((r, i) => {
+                if (manual.some(z => iouRect({ x: z.x, y: z.y, w: z.w, h: z.h }, r) > 0.5)) return;
+                const evidence = louverTextEvidence(r);
+                const m = materialForAutoCandidate({ ...r, louverLabel: evidence.label, louverArtHint: evidence.art }, i, materials, document.getElementById('louverWidth').value);
+                const { w, h } = dims[i];
+                const source = w.source === 'local' && h.source === 'local' ? 'local' : 'geometry';
+                if (source === 'geometry') guessed++;
+                added++;
+                zones.push({
+                    id: 'z' + Date.now() + '_p' + i, type: m.type, x: r.x, y: r.y, w: r.w, h: r.h,
+                    realWidth: w.value, realHeight: h.value, isPoly: false, points: null, qty: 1, pg: page, auto: 1,
+                    dimensionSource: source, panelArt: m.type === 'panel' ? m.art : null, louverArt: m.type === 'louver' ? m.art : null
+                });
+            });
+            renderList(); calculate(); redrawCanvas(); scheduleSave();
+            if (!silent) alert(`По линиям профиля добавлено зон: ${added}. Проверьте размеры с пометкой «по геометрии»: ${guessed}.`);
+            return { page, found: found.length, added, guessed };
+        } catch (err) {
+            console.error(err);
+            return { page, found: 0, error: true };
+        } finally {
+            if (worker) await worker.terminate();
+
+        }
+    }
+
+    async function detectByProfileLines() {
+        if (!pages.length) {
+            alert('Сначала загрузите PDF и выберите хотя бы одну страницу.');
+            return;
+        }
+        if (recognitionInProgress) return;
+        const originalPage = currentPageIndex;
+        const pageIndexes = pages.map((page, index) => index);
+        if (pageIndexes.length > 1 && !confirm(`Распознать по профилю все загруженные страницы (${pageIndexes.length})?\nСтраницы без синих линий профиля будут пропущены.\nРучные зоны и исправленные размеры сохранятся.`)) return;
+        const btn = document.getElementById('btnBatchDetect');
+        const autoBtn = document.getElementById('btnAutoDetect');
+        const buttonState = recognitionButtonState(btn);
+        const autoButtonState = recognitionButtonState(autoBtn);
+        const summary = { processed: 0, found: 0, added: 0, guessed: 0, skipped: 0, errors: 0 };
+        recognitionInProgress = true;
+        if (btn) btn.disabled = true;
+        if (autoBtn) autoBtn.disabled = true;
+        updatePagerUI();
+        try {
+            for (let step = 0; step < pageIndexes.length; step++) {
+                const page = pageIndexes[step];
+                if (btn) setRecognitionButtonProgress(btn, `Профиль ${step + 1}/${pageIndexes.length}`, Math.floor(step * 100 / pageIndexes.length), 'подготовка');
+                await showPage(page, true);
+                const result = await detectByProfilePage(page, { silent: true });
+                summary.processed++;
+                summary.found += result?.found || 0;
+                summary.added += result?.added || 0;
+                summary.guessed += result?.guessed || 0;
+                if (result?.error) summary.errors++;
+                else if (result?.skipped) summary.skipped++;
+                if (btn) setRecognitionButtonProgress(btn, `Профиль ${step + 1}/${pageIndexes.length}`, Math.floor((step + 1) * 100 / pageIndexes.length), result?.error ? 'ошибка' : 'готово');
+                await yieldRecognitionUi();
+            }
+        } finally {
+            await showPage(originalPage, true);
+            recognitionInProgress = false;
+            updatePagerUI();
+            restoreRecognitionButton(btn, buttonState);
+            restoreRecognitionButton(autoBtn, autoButtonState);
+            renderList(); calculate(); redrawCanvas(); scheduleSave();
+        }
+        alert(`«По профилю» завершено. Страниц: ${summary.processed}. Найдено зон: ${summary.found}. Добавлено: ${summary.added}. По геометрии: ${summary.guessed}. Пропущено: ${summary.skipped}. Ошибок: ${summary.errors}.`);
+        return summary;
+    }
+
+    /* ============ РАСПОЗНАВАНИЕ ПО ЛИНИЯМ ПРОФИЛЯ (пробный способ) ============ */
+    function profileFindZones(data, W, H) {
+        const blue = new Uint8Array(W * H), wall = new Uint8Array(W * H);
+        for (let p = 0; p < W * H; p++) {
+            const r = data[p * 4], g = data[p * 4 + 1], b = data[p * 4 + 2];
+            if (b > 34 && b - r > 27 && b - g > 12) blue[p] = 1;
+        }
+        // Расширяем синий на 2 пикселя: после JPEG линии профиля прерывистые.
+        const grown = new Uint8Array(W * H);
+        for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (blue[y * W + x]) {
+            for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) grown[(y + dy) * W + x + dx] = 1;
+        }
+        // Барьером считаются только длинные синие отрезки: вертикальные и горизонтальные.
+        const mark = (outer, inner, at, minLen, extend) => {
+            for (let o = 0; o < outer; o++) {
+                let start = -1, last = -1;
+                for (let i = 0; i <= inner + 4; i++) {
+                    if (i < inner && grown[at(o, i)]) { if (start < 0) start = i; last = i; }
+                    else if (start >= 0 && i - last > 8) {
+                        if (last - start + 1 >= minLen) for (let k = Math.max(0, start - extend); k <= Math.min(inner - 1, last + extend); k++) wall[at(o, k)] = 1;
+                        start = -1;
+                    }
+                }
+            }
+        };
+        mark(W, H, (x, y) => y * W + x, Math.max(20, H * 0.05), Math.round(H * 0.03));
+        mark(H, W, (y, x) => y * W + x, Math.max(14, W * 0.025), Math.round(W * 0.008));
+        // Всё за пределами рамки профилей (выносные размеры) в зоны не входит.
+        let left = W, top = H, right = 0, bottom = 0;
+        for (let p = 0; p < W * H; p++) if (wall[p]) {
+            const x = p % W, y = (p - x) / W;
+            left = Math.min(left, x); right = Math.max(right, x);
+            top = Math.min(top, y + Math.round(H * 0.03)); bottom = Math.max(bottom, y - Math.round(H * 0.03));
+        }
+        for (let p = 0; p < W * H; p++) {
+            const x = p % W, y = (p - x) / W;
+            if (x < left || x > right || y < top || y > bottom) wall[p] = 1;
+        }
+        // Крупные белые поля (фон, проёмы) тоже разделяют зоны; тонкие размерные линии — нет.
+        const R = Math.max(5, Math.round(W * 0.004)), sum = new Int32Array((W + 1) * (H + 1));
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+            const p = (y * W + x) * 4, white = data[p] > 236 && data[p + 1] > 236 && data[p + 2] > 236 ? 1 : 0;
+            sum[(y + 1) * (W + 1) + x + 1] = white + sum[y * (W + 1) + x + 1] + sum[(y + 1) * (W + 1) + x] - sum[y * (W + 1) + x];
+        }
+        for (let y = R; y < H - R; y++) for (let x = R; x < W - R; x++) {
+            const n = sum[(y + R + 1) * (W + 1) + x + R + 1] - sum[(y - R) * (W + 1) + x + R + 1] - sum[(y + R + 1) * (W + 1) + x - R] + sum[(y - R) * (W + 1) + x - R];
+            if (n === (2 * R + 1) ** 2) {
+                for (let dy = -R; dy <= R; dy++) wall.fill(1, (y + dy) * W + x - R, (y + dy) * W + x + R + 1);
+            }
+        }
+        // Сужаем свободные участки, чтобы зоны не соединялись через узкие щели у проёмов.
+        const E = Math.max(3, Math.round(W * 0.005));
+        for (const [step, outer, inner, jump] of [[1, H, W, W], [W, W, H, 1]]) {
+            const before = wall.slice();
+            for (let o = 0; o < outer; o++) for (let i = 0; i < inner; i++) {
+                if (!before[o * jump + i * step]) continue;
+                for (let k = Math.max(0, i - E); k <= Math.min(inner - 1, i + E); k++) wall[o * jump + k * step] = 1;
+            }
+        }
+        const seen = new Uint8Array(W * H), stack = new Int32Array(W * H), out = [];
+        for (let s = 0; s < W * H; s++) {
+            if (seen[s] || wall[s]) continue;
+            let n = 0, x0 = W, y0 = H, x1 = 0, y1 = 0, white = 0;
+            seen[s] = 1; stack[n++] = s;
+            let size = 0;
+            while (n) {
+                const p = stack[--n], x = p % W, y = (p - x) / W;
+                size++;
+                if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+                if (data[p * 4] > 246 && data[p * 4 + 1] > 246 && data[p * 4 + 2] > 246) white++;
+                for (const q of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W]) {
+                    if (q >= 0 && q < W * H && !seen[q] && !wall[q]) { seen[q] = 1; stack[n++] = q; }
+                }
+            }
+            const w = x1 - x0 + 1, h = y1 - y0 + 1;
+            if (w + 2 * E < W * 0.015 || h < H * 0.05 || size / (w * h) < 0.75 || white / size > 0.8) continue;
+            // Вертикальная полосатость в средней строке — признак лувера.
+            let edges = 0; const row = (y0 + (h >> 1)) * W;
+            for (let x = x0 + 1; x <= x1; x++) if (Math.abs(data[(row + x) * 4 + 1] - data[(row + x - 1) * 4 + 1]) > 35) edges++;
+            // Границу зоны переносим к середине линии профиля.
+            const pad = Math.round(W * 0.0025) + E;
+            out.push({ x: x0 - pad, y: y0 - pad, w: w + 2 * pad, h: h + 2 * pad, verticalStripeScore: edges / w > 0.15 ? 1 : 0 });
+        }
+        return out.sort((a, b) => a.x - b.x || a.y - b.y);
+    }
+    // Вырезает из зоны отдельные надписи: тёмные точки на белой подложке.
+    function profileFindLabels(data, W, H, z) {
+        const lum = (x, y) => { const p = (y * W + x) * 4; return (data[p] + data[p + 1] + data[p + 2]) / 3; };
+        const ink = new Set();
+        for (let y = Math.max(2, z.y); y < Math.min(H - 2, z.y + z.h); y++) {
+            for (let x = Math.max(2, z.x); x < Math.min(W - 2, z.x + z.w); x++) {
+                if (lum(x, y) > 150) continue;
+                let white = 0;
+                for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (lum(x + dx, y + dy) > 213) white++;
+                if (white >= 4) ink.add(y * W + x);
+            }
+        }
+        // Размерные линии касаются цифр: длинные прямые отрезки убираем до разбиения на знаки.
+        const longRun = Math.max(20, Math.round(Math.max(W, H) * 0.012)), lines = new Set();
+        for (const step of [1, W]) {
+            for (const p of ink) {
+                if (ink.has(p - step)) continue;
+                let n = 1; while (ink.has(p + n * step)) n++;
+                if (n > longRun) for (let i = 0; i < n; i++) lines.add(p + i * step);
+            }
+        }
+        lines.forEach(p => ink.delete(p));
+        const glyphs = [], maxSide = Math.max(16, Math.round(Math.max(W, H) * 0.018));
+        while (ink.size) {
+            const first = ink.values().next().value; ink.delete(first);
+            const st = [first]; let x0 = W, y0 = H, x1 = 0, y1 = 0;
+            while (st.length) {
+                const p = st.pop(), x = p % W, y = (p - x) / W;
+                x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+                for (const d of [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1]) if (ink.delete(p + d)) st.push(p + d);
+            }
+            const w = x1 - x0 + 1, h = y1 - y0 + 1;
+            if (Math.max(w, h) >= 4 && Math.max(w, h) <= maxSide) glyphs.push({ x0, y0, x1, y1 });
+        }
+        for (let merged = true; merged;) {
+            merged = false;
+            for (let i = 0; i < glyphs.length; i++) for (let j = i + 1; j < glyphs.length; j++) {
+                const a = glyphs[i], b = glyphs[j];
+                const gx = Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1), gy = Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1);
+                if ((gx <= 6 && gy <= -6) || (gx <= 3 && gy <= 0) || (gy <= 3 && gx <= 0)) {
+                    a.x0 = Math.min(a.x0, b.x0); a.y0 = Math.min(a.y0, b.y0); a.x1 = Math.max(a.x1, b.x1); a.y1 = Math.max(a.y1, b.y1);
+                    glyphs.splice(j--, 1); merged = true;
+                }
+            }
+        }
+        return glyphs.map(g => ({ x: g.x0, y: g.y0, w: g.x1 - g.x0 + 1, h: g.y1 - g.y0 + 1 }))
+            .filter(g => Math.max(g.w, g.h) >= 10 && Math.max(g.w, g.h) <= maxSide * 4 && Math.min(g.w, g.h) <= maxSide);
+    }
+    async function profileReadLabel(worker, source, box) {
+        const vertical = box.h > box.w * 1.3, found = [];
+        for (const angle of vertical ? [90, -90] : [0]) {
+            // Увеличиваем, делаем чёрно-белым и стираем размерную линию под цифрами.
+            for (const [k, limit] of [[5, 0], [8, 0], [4, 150], [7, 180]]) {
+                const px = 3, py = 3, sw = box.w + 2 * px, sh = box.h + 2 * py;
+                const c = document.createElement('canvas');
+                c.width = (angle ? sh : sw) * k; c.height = (angle ? sw : sh) * k;
+                const x = c.getContext('2d', { willReadFrequently: true });
+                x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+                x.imageSmoothingQuality = 'high';
+                x.translate(c.width / 2, c.height / 2); x.rotate(angle * Math.PI / 180);
+                x.drawImage(source, box.x - px, box.y - py, sw, sh, -sw * k / 2, -sh * k / 2, sw * k, sh * k);
+                if (!limit) {
+                    const plain = document.createElement('canvas'); plain.width = c.width + 60; plain.height = c.height + 60;
+                    const g = plain.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, plain.width, plain.height); g.drawImage(c, 30, 30);
+                    const raw = String((await worker.recognize(plain)).data.text || '').replace(/\s/g, '');
+                    if (/^\d{2,5}$/.test(raw)) found.push(Number(raw));
+                    continue;
+                }
+                const image = x.getImageData(0, 0, c.width, c.height), d = image.data, cw = c.width, ch = c.height;
+                const dark = new Uint8Array(cw * ch), maxRun = Math.round(ch * 0.9);
+                for (let p = 0; p < cw * ch; p++) dark[p] = (d[p * 4] + d[p * 4 + 1] + d[p * 4 + 2]) / 3 < limit ? 1 : 0;
+                for (let row = 0; row < ch; row++) {
+                    for (let i = 0, start = 0; i <= cw; i++) {
+                        if (i < cw && dark[row * cw + i]) continue;
+                        if (i - start > maxRun) dark.fill(0, row * cw + start, row * cw + i);
+                        start = i + 1;
+                    }
+                }
+                for (let p = 0; p < cw * ch; p++) { d[p * 4] = d[p * 4 + 1] = d[p * 4 + 2] = dark[p] ? 0 : 255; d[p * 4 + 3] = 255; }
+                x.putImageData(image, 0, 0);
+                const out = document.createElement('canvas'); out.width = cw + 60; out.height = ch + 60;
+                const o = out.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, out.width, out.height); o.drawImage(c, 30, 30);
+                const text = String((await worker.recognize(out)).data.text || '').replace(/\s/g, '');
+                if (/^\d{2,5}$/.test(text)) found.push(Number(text));
+                // Две соседние подписи высоты часто слипаются: «30153015».
+                const twin = text.match(/^(\d{3,4})\1$/);
+                if (twin) found.push(Number(twin[1]));
+            }
+        }
+        return found.filter(v => v >= 50 && v <= 12000);
+    }
+    // Общий масштаб, мм/пиксель: тот, с которым согласуется больше всего подписей.
+    function profilePickScale(zonesFound) {
+        const pairs = [];
+        zonesFound.forEach((z, i) => z.numbers.forEach(v => {
+            pairs.push({ r: v / z.w, key: i + 'w' }, { r: v / z.h, key: i + 'h' });
+        }));
+        let best = 0, bestCount = 0;
+        pairs.forEach(p => {
+            const keys = [...new Set(pairs.filter(q => Math.abs(q.r / p.r - 1) < 0.025).map(q => q.key))];
+            // Масштаб должны подтверждать и ширины, и высоты, иначе это, вероятно, ошибка чтения.
+            const widths = keys.filter(k => k.endsWith('w')).length, heights = keys.length - widths;
+            if ((widths < 2 || heights < 2) && widths < 4) return;
+            const count = keys.length;
+            if (count > bestCount) {
+                const near = pairs.filter(q => Math.abs(q.r / p.r - 1) < 0.025).map(q => q.r).sort((a, b) => a - b);
+                best = near[near.length >> 1]; bestCount = count;
+            }
+        });
+        return best;
+    }
+    function profileDimension(numbers, px, scale) {
+        const expected = px * scale;
+        const near = numbers.filter(v => Math.abs(v - expected) <= Math.max(25, expected * 0.04))
+            .sort((a, b) => numbers.filter(v => v === b).length - numbers.filter(v => v === a).length || Math.abs(a - expected) - Math.abs(b - expected));
+        const count = v => numbers.filter(n => n === v).length;
+        // Подпись внутри зоны, прочитанную несколько раз, берём и при большем расхождении, но просим проверить.
+        const frequent = numbers.filter(v => count(v) >= 3 && Math.abs(v - expected) <= expected * 0.13)
+            .sort((a, b) => count(b) - count(a))[0];
+        if (!near.length && frequent) return { value: frequent, source: 'geometry' };
+        return near.length ? { value: near[0], source: 'local' } : { value: Math.round(expected / 5) * 5, source: 'geometry' };
+    }
+    // Косые профили этот способ пока не умеет: лучше отказаться, чем подставить неверные размеры.
+    function profileHasDiagonals(data, W, H) {
+        const blue = p => data[p * 4 + 2] > 34 && data[p * 4 + 2] - data[p * 4] > 27 && data[p * 4 + 2] - data[p * 4 + 1] > 12;
+        const need = Math.round(W * 0.03);
+        for (const step of [W + 1, W - 1]) {
+            const run = new Uint16Array(W * H);
+            for (let p = W + 1; p < W * H - 1; p++) {
+                if (!blue(p)) continue;
+                run[p] = run[p - step] + 1;
+                if (run[p] >= need) return true;
+            }
+        }
+        return false;
+    }
+
     async function autoDetectPanels(options = {}) {
         const internal = options.internal === true;
         const silent = options.silent === true;
