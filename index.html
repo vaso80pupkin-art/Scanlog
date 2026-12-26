@@ -6034,8 +6034,15 @@
                 });
                 for (const box of boxes[i].concat(probes)) z.numbers.push(...await profileReadLabel(worker, source, box));
             }
-            const scale = profilePickScale(found);
-            if (!scale) return { page, found: found.length, skipped: true, reason: 'scale' };
+            let scale = profilePickScale(found);
+            let scaleSource = 'ocr';
+            if (!scale) {
+                const wallW = Number(document.getElementById('wallW')?.value) || 0;
+                const wallH = Number(document.getElementById('wallH')?.value) || 0;
+                const fallbackScales = [wallW / Math.max(1, W), wallH / Math.max(1, H)].filter(v => Number.isFinite(v) && v > 0);
+                scale = fallbackScales.length ? fallbackScales.reduce((sum, value) => sum + value, 0) / fallbackScales.length : 1;
+                scaleSource = 'geometry';
+            }
             const stamp = readStamp();
             const materials = stamp.materials.length ? stamp.materials : [{ type: 'panel', art: stamp.art || document.getElementById('panelType').value }];
             pushHistory();
@@ -6058,12 +6065,10 @@
             });
             share('h', 'y', 'h');
             share('w', 'x', 'w');
-            // Если прочитанные подписи объясняют меньше половины размеров, масштаб, скорее всего, ложный.
+            // Если OCR подтвердил мало размеров, не отменяем зоны: неподтверждённые
+            // значения будут рассчитаны по геометрии и помечены для проверки.
             const confirmed = dims.reduce((n, d) => n + (d.w.source === 'local') + (d.h.source === 'local'), 0);
             const widthsRead = dims.filter(d => d.w.source === 'local').length;
-            if (confirmed < dims.length || widthsRead * 2 < dims.length) {
-                return { page, found: found.length, skipped: true, reason: 'dimensions' };
-            }
             let guessed = 0, added = 0;
             found.forEach((r, i) => {
                 if (manual.some(z => iouRect({ x: z.x, y: z.y, w: z.w, h: z.h }, r) > 0.5)) return;
@@ -6076,12 +6081,12 @@
                 zones.push({
                     id: 'z' + Date.now() + '_p' + i, type: m.type, x: r.x, y: r.y, w: r.w, h: r.h,
                     realWidth: w.value, realHeight: h.value, isPoly: false, points: null, qty: 1, pg: page, auto: 1,
-                    dimensionSource: source, panelArt: m.type === 'panel' ? m.art : null, louverArt: m.type === 'louver' ? m.art : null
+                    dimensionSource: source === 'local' && scaleSource === 'ocr' ? 'local' : 'geometry', panelArt: m.type === 'panel' ? m.art : null, louverArt: m.type === 'louver' ? m.art : null
                 });
             });
             renderList(); calculate(); redrawCanvas(); scheduleSave();
             if (!silent) alert(`По линиям профиля добавлено зон: ${added}. Проверьте размеры с пометкой «по геометрии»: ${guessed}.`);
-            return { page, found: found.length, added, guessed };
+            return { page, found: found.length, added, guessed, scaleSource, confirmed, widthsRead };
         } catch (err) {
             console.error(err);
             return { page, found: 0, error: true };
