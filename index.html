@@ -6004,8 +6004,6 @@
     }
     async function detectByProfilePage(page, options = {}) {
         if (!img.src || !img.width) { alert('Сначала загрузите PDF-развёртку.'); return; }
-        if (recognitionInProgress) return;
-        recognitionInProgress = true; updatePagerUI();
         page = Number.isInteger(page) ? page : currentPageIndex;
         let worker;
         try {
@@ -6700,15 +6698,8 @@
             return;
         }
         if (recognitionInProgress) return;
-        const calculationPageIndexes = pages.map((page, index) => ({ page, index }))
-            .filter(item => normalizePageRole(item.page.role, item.page.texts) === 'calculation')
-            .map(item => item.index);
-        if (!calculationPageIndexes.length) {
-            alert('Расчётные развёртки не найдены. Справочные страницы и каталоги пропущены.');
-            return { processed: 0, skipped: pages.length, noCalculationPages: true };
-        }
-        const pagesToProcess = calculationPageIndexes;
-        if (!confirm(`Распознать расчётные страницы (${pagesToProcess.length} из ${pages.length})?\nСправочные страницы и визуализации будут пропущены.\nСуществующие ручные зоны и исправления размеров сохранятся.`)) return;
+        const pagesToProcess = pages.map((page, index) => index);
+        if (!confirm(`Распознать все выбранные страницы (${pagesToProcess.length})?\nБудут обработаны все страницы без исключений.\nСуществующие ручные зоны и исправления размеров сохранятся.`)) return;
 
         const originalPage = currentPageIndex;
         const btn = document.getElementById('btnAutoDetect');
