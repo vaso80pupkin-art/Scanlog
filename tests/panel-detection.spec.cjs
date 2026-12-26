@@ -122,6 +122,31 @@ test('не переименовывает обычную панель в лув�
   expect(result.stripeWithoutLouverText).toEqual({ type: 'panel', art: 'K01-127X', raw: 'K01-127X' });
 });
 
+test('распознаёт невысокую широкую фрамугу по профилю и отбрасывает белый проём', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    const width = 600, height = 500;
+    const image = new ImageData(width, height);
+    for (let i = 0; i < image.data.length; i += 4) {
+      image.data[i] = 210; image.data[i + 1] = 210; image.data[i + 2] = 210; image.data[i + 3] = 255;
+    }
+    const drawRect = (x, y, w, h, fill) => {
+      for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) {
+        const edge = xx - x < 5 || x + w - xx <= 5 || yy - y < 5 || y + h - yy <= 5;
+        const color = edge ? [20, 70, 150] : fill;
+        const i = (yy * width + xx) * 4;
+        image.data[i] = color[0]; image.data[i + 1] = color[1]; image.data[i + 2] = color[2];
+      }
+    };
+    drawRect(100, 100, 400, 40, [120, 70, 40]);
+    drawRect(100, 190, 400, 250, [255, 255, 255]);
+    const zones = profileFindZones(image.data, width, height);
+    return zones.map(zone => ({ isFramuga: Boolean(zone.isFramuga), w: zone.w, h: zone.h }));
+  });
+  expect(result.some(zone => zone.isFramuga && zone.w > 300 && zone.h < 120)).toBe(true);
+  expect(result.some(zone => zone.w > 300 && zone.h > 180)).toBe(false);
+});
+
 test('показывает цвет и метрики фактуры внутри найденной области по переключателю', async ({ page }) => {
   await page.goto('/');
   const result = await page.evaluate(async () => {

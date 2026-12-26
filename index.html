@@ -6216,13 +6216,20 @@
                 }
             }
             const w = x1 - x0 + 1, h = y1 - y0 + 1;
-            if (w + 2 * E < W * 0.015 || h < H * 0.05 || size / (w * h) < 0.75 || white / size > 0.8) continue;
+            // Фрамуга над дверным проёмом — отдельная широкая и невысокая
+            // область. Раньше она отбрасывалась общим порогом h >= 5% H,
+            // который подходит вертикальным панелям, но не верхней части
+            // стены над дверью. Белые проёмы по-прежнему отбрасываем:
+            // фрамуга должна иметь видимую поверхность панели/лувера.
+            const isFramuga = w >= Math.max(W * 0.18, h * 3.5) && h >= H * 0.018 && h <= H * 0.16;
+            const isRegularZone = h >= H * 0.05;
+            if (w + 2 * E < W * 0.015 || (!isRegularZone && !isFramuga) || size / (w * h) < 0.75 || (isRegularZone && white / size > 0.8) || (isFramuga && white / size > 0.94)) continue;
             // Вертикальная полосатость в средней строке — признак лувера.
             let edges = 0; const row = (y0 + (h >> 1)) * W;
             for (let x = x0 + 1; x <= x1; x++) if (Math.abs(data[(row + x) * 4 + 1] - data[(row + x - 1) * 4 + 1]) > 35) edges++;
             // Границу зоны переносим к середине линии профиля.
             const pad = Math.round(W * 0.0025) + E;
-            out.push({ x: x0 - pad, y: y0 - pad, w: w + 2 * pad, h: h + 2 * pad, verticalStripeScore: edges / w > 0.15 ? 1 : 0 });
+            out.push({ x: x0 - pad, y: y0 - pad, w: w + 2 * pad, h: h + 2 * pad, verticalStripeScore: edges / w > 0.15 ? 1 : 0, isFramuga });
         }
         return out.sort((a, b) => a.x - b.x || a.y - b.y);
     }
